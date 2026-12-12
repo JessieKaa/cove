@@ -825,6 +825,8 @@ func (a *App) launchAgentTurnWithImages(th *Thread, msg *Message, prompt string,
 
 	th.Status = StatusRunning
 	th.StartedAt = time.Now()
+	th.resumeOnQuota = false
+	th.pendingGoal = th.goalControlKey(prompt)
 	th.Elapsed = "0m 00s"
 	msg.ThinkingLive = true
 	msg.activityComplete = false
@@ -856,6 +858,9 @@ func (a *App) launchAgentTurnWithImages(th *Thread, msg *Message, prompt string,
 
 		ContextWindow:          th.ContextWindowID,
 		SessionCacheGeneration: a.background.sessionCacheGeneration + th.cacheGeneration,
+	}
+	if !req.ForkSession && th.SessionID != "" && (th.Provider == ProviderClaude || th.Provider == ProviderCodex && th.pendingGoal != "") {
+		req.SessionGoal = th.goal
 	}
 	// Decorate only the outgoing request. The visible message, retry text
 	// and terminal log must never acquire another copy of the transcript.
@@ -1006,6 +1011,7 @@ func (a *App) launchAgentTurnWithImages(th *Thread, msg *Message, prompt string,
 				if th.RunHandle != wrapperHandle {
 					return
 				}
+				th.finishGoalTurn()
 				th.RunHandle = nil
 				th.runningMessage = nil
 				msg.outcome = agent.TurnFailed
@@ -1061,6 +1067,10 @@ func (a *App) applyAgentEventWithBaseline(th *Thread, msg *Message, ev agent.Eve
 				break
 			}
 		}
+	}
+	if ev.Kind == agent.EventGoal {
+		a.applyGoalReport(th, msg, ev)
+		return
 	}
 	// Claude repeats the session ID on each chunk. A pending fork still
 	// needs the acknowledgement even when the ID happens to be unchanged.
@@ -1379,7 +1389,13 @@ func (a *App) applyAgentEventWithBaseline(th *Thread, msg *Message, ev agent.Eve
 		}
 
 	case agent.EventCommands:
-		th.AvailableCommands = append([]agent.SlashCommand(nil), ev.Commands...)
+		// A reported empty list differs from a session that has not reported yet.
+		th.AvailableCommands = append([]agent.SlashCommand{}, ev.Commands...)
+		if th.supportsGoal() {
+			th.goalFallback = ""
+		} else {
+			a.discardGoalControls(th, true)
+		}
 
 	case agent.EventSessionInfo:
 		if title := ev.TitleForSession(th.SessionID); title != "" && title != th.Title {
@@ -1401,8 +1417,22 @@ func (a *App) applyAgentEventWithBaseline(th *Thread, msg *Message, ev agent.Eve
 			msg.Suggestions = append([]string(nil), ev.Suggestions...)
 		}
 
+	case agent.EventGoalFallback:
+		th.goalFallback = ev.Text
+		msg.outcome = agent.TurnFailed
+		msg.lastError = a.t("goal.tuiOnly")
+		msg.Text = msg.lastError
+		msg.syncSignals()
 	case agent.EventStatus:
 		if ev.StatusKey != "" {
+			// An explicit Codex action can echo the transition already recorded
+			// from the goal notification. Keep the objective-bearing entry.
+			if strings.HasPrefix(ev.StatusKey, "goal.") && msg.Tools != nil && len(msg.Tools.Items) > 0 {
+				last := msg.Tools.Items[len(msg.Tools.Items)-1]
+				if last.Kind == "status" && last.Label == a.t(ev.StatusKey) {
+					return
+				}
+			}
 			a.updateStatus(msg, ev)
 			return
 		}
@@ -1494,6 +1524,7 @@ func (a *App) applyAgentEventWithBaseline(th *Thread, msg *Message, ev agent.Eve
 				msg.WorkDuration = fmt.Sprintf("%ds", sec)
 			}
 		}
+		th.finishGoalTurn()
 		th.RunHandle = nil
 		th.runningMessage = nil
 		th.Status = StatusReady
@@ -1713,6 +1744,7 @@ func (th *Thread) cancelTurn() {
 	th.sessionRelease = th.RunHandle.Done()
 	th.RunHandle.Cancel()
 	th.tasks = nil
+	th.finishGoalTurn()
 	th.RunHandle = nil
 	if msg := th.runningMessage; msg != nil {
 		msg.outcome = agent.TurnCancelled
@@ -2160,7 +2192,17 @@ func (a *App) openThreadInIDE(th *Thread) {
 
 func (a *App) setThreadSession(th *Thread, sessionID string) {
 	if sessionID != "" && sessionID != th.SessionID {
+		// Pi and ZCode discover worktree commands before the new session ID.
+		if th.SessionID != "" && th.Provider != ProviderPi && th.Provider != ProviderZCode {
+			th.AvailableCommands = nil
+		}
+		if th.SessionID != "" {
+			a.discardGoalControls(th, true)
+			th.pendingGoal = ""
+		}
 		th.SessionID = sessionID
+		th.goal, th.goalUnsupported, th.resumeOnQuota = nil, false, false
+		th.goalFallback = ""
 		th.SessionMode = ""
 		// A replacement session must report its own capabilities. The explicit
 		// choice stays pending until the agent validates it against that list.

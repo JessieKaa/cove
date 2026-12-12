@@ -964,6 +964,7 @@ func (a *App) renderAgentTUIView(pal components.Palette, pane *ChatPane, tab *Ch
 		if t.AgentTermCmd == "" {
 			a.ensureAgentTUI(t, false)
 		}
+		showGoals := ui.NewSignal(t.goalFallback != "" || agent.IsGoalCommand(agent.Provider(t.Provider), tab.ComposerInput))
 		// Slim TUI toolbar: CLI command preview + PTY status badge + Restart + Diff refresh.
 		ui.Row().
 			Style(
@@ -990,6 +991,9 @@ func (a *App) renderAgentTUIView(pal components.Palette, pane *ChatPane, tab *Ch
 				})
 
 				ui.Row().Style(style.Gap(4), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					ui.Dynamic(func() {
+						components.IconButton(pal, a.t("goal.mode"), icons.goal, showGoals.Get()).Key("tui-goals-" + pane.ID + "-" + tab.ID).Tooltip(a.t("goal.mode")).OnClick(func() { showGoals.Set(!showGoals.Peek()) })
+					})
 					if t.SessionID == "" {
 						components.GhostButton(pal, a.t("chat.tuiLinkSession"), nil, pal.TextMuted, false).
 							Key("tui-link-" + tab.ID).
@@ -1001,6 +1005,7 @@ func (a *App) renderAgentTUIView(pal components.Palette, pane *ChatPane, tab *Ch
 				})
 			})
 
+		ui.Show(showGoals, func() { a.renderTerminalGoals(pal, pane, tab, t) })
 		// Live GPU-rendered libghostty-vt interactive CLI.
 		if t.AgentTerm != nil {
 			terminal.View(t.AgentTerm).Style(style.Grow(1), style.Width(style.Fill))
@@ -1332,9 +1337,12 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 				})
 
 				var area *ui.TextAreaElement
-				area = ui.TextAreaBase(promptSig).
+				area = ui.TextAreaBase(a.goalEditorText(tab, nil, promptSig)).
 					Placeholder(func() string {
 						_ = a.sig.locale.Get()
+						if agent.IsGoalCommand(agent.Provider(tab.NewProvider), promptSig.Get()) {
+							return a.t("goal.placeholder")
+						}
 						_ = a.sig.chatRev.Get()
 						_ = a.sig.sidebarRev.Get()
 						_, effectiveMode, repo, _ := resolveMode()
@@ -1373,11 +1381,8 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 						if k.Mods != 0 {
 							return false
 						}
-						tab.NewPrompt = k.Text()
+						tab.NewPrompt = promptSig.Peek()
 						a.createThreadInTab(pane, tab)
-						if tab.NewPrompt == "" {
-							k.SetText("")
-						}
 						a.Sync()
 						return true
 					})
@@ -1443,6 +1448,9 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 									a.focusPane(pane)
 									a.openAttachmentPickerForTab(tab)
 								})
+							if model.Provider != "" {
+								a.renderGoalToggle(pal, pane, tab, nil, model.Provider, promptSig, area, surface)
+							}
 							switch effectiveMode {
 							case NewSessionQuick:
 								ui.Row().
@@ -3911,32 +3919,34 @@ func (a *App) renderQueueStrip(pal components.Palette, pane *ChatPane, tab *Chat
 					})
 
 					ui.Row().Style(style.Gap(3), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-						steerLbl := a.t("chat.queueSendNow")
-						steerCol := pal.TextSecondary
-						if isRunning {
-							steerLbl = a.t("chat.queueSteerNow")
-							steerCol = pal.Warning
+						if !isRunning || !agent.IsGoalCommand(agent.Provider(t.Provider), qm.Text) {
+							steerLbl := a.t("chat.queueSendNow")
+							steerCol := pal.TextSecondary
+							if isRunning {
+								steerLbl = a.t("chat.queueSteerNow")
+								steerCol = pal.Warning
+							}
+							steerBtn := ui.ButtonBase().Key("qm-steer-"+qm.ID).
+								Style(
+									style.Width(24),
+									style.Height(24),
+									style.Radius(6),
+									style.Align(style.Center),
+									style.Justify(style.Center),
+									style.Cursor(style.CursorPointer),
+									style.Hover(style.Background(pal.SurfaceHover)),
+									components.HoverTransition,
+									components.PressScale(0.92),
+								).
+								Label(steerLbl)
+							steerBtn.Children(func() {
+								ui.Icon(icons.arrowUp).Style(style.FontSize(12), style.TextColor(steerCol))
+							})
+							steerBtn.OnClick(func() {
+								a.steerQueuedMessage(pane, tab, t, idx)
+								a.Sync()
+							})
 						}
-						steerBtn := ui.ButtonBase().Key("qm-steer-"+qm.ID).
-							Style(
-								style.Width(24),
-								style.Height(24),
-								style.Radius(6),
-								style.Align(style.Center),
-								style.Justify(style.Center),
-								style.Cursor(style.CursorPointer),
-								style.Hover(style.Background(pal.SurfaceHover)),
-								components.HoverTransition,
-								components.PressScale(0.92),
-							).
-							Label(steerLbl)
-						steerBtn.Children(func() {
-							ui.Icon(icons.arrowUp).Style(style.FontSize(12), style.TextColor(steerCol))
-						})
-						steerBtn.OnClick(func() {
-							a.steerQueuedMessage(pane, tab, t, idx)
-							a.Sync()
-						})
 						components.IconButton(pal, a.t("chat.queueEdit"), icons.edit, false).
 							Key("qm-edit-" + qm.ID).
 							OnClick(func() {
@@ -3972,6 +3982,10 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 					a.trackChat(&t.turnRev)
 					_ = a.sig.locale.Get()
 					isRunning, _ := threadActiveRun(t)
+					ui.Dynamic(func() {
+						trackRev(&t.goalRev)
+						a.renderGoal(pal, pane, tab, t)
+					})
 					if len(t.tasks) > 0 {
 						a.renderAgentTasks(pal, pane, tab, t)
 					}
@@ -4013,6 +4027,7 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 
 				ui.Dynamic(func() {
 					_ = a.sig.locale.Get()
+					a.renderGoalFallback(pal, pane, tab, t)
 					a.renderSlashCommandMenu(pal, pane, tab, t, composerSig)
 				})
 
@@ -4034,6 +4049,12 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 						dragOverSig.Set(over)
 					})
 
+				surfaceSize := surface.Size()
+				// Read the width in the affected controls only. Rebuilding the entire toolbar
+				// after layout can interrupt clicks on unrelated buttons.
+				compactGoal := func() bool {
+					return agent.IsGoalCommand(agent.Provider(t.Provider), composerSig.Get()) && surfaceSize.Get().Width < 560
+				}
 				surface.Children(func() {
 					ui.Show(dragOverSig, func() {
 						ui.Row().Style(style.Width(style.Fill), style.Padding(4, 6), style.Radius(8), style.Background(pal.SurfaceMuted), style.Gap(6), style.Align(style.Center)).Children(func() {
@@ -4054,10 +4075,13 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 					})
 
 					var area *ui.TextAreaElement
-					area = ui.TextAreaBase(composerSig).
+					area = ui.TextAreaBase(a.goalEditorText(tab, t, composerSig)).
 						Placeholder(func() string {
 							a.trackChat(&t.turnRev)
 							_ = a.sig.locale.Get()
+							if agent.IsGoalCommand(agent.Provider(t.Provider), composerSig.Get()) {
+								return a.t("goal.placeholder")
+							}
 							switch {
 							case func() bool { r, _ := threadActiveRun(t); return r && !t.monitoringTasks() }():
 								return a.t("chat.composerPlaceholderRunning")
@@ -4081,7 +4105,7 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 							return ok
 						}).
 						OnTextKey(func(k ui.TextKey) bool {
-							if k.Key == ui.KeyUp && k.Mods == 0 && k.Text() == "" && len(tab.Attachments) == 0 && len(tab.QuotedRefs) == 0 {
+							if k.Key == ui.KeyUp && k.Mods == 0 && composerSig.Peek() == "" && len(tab.Attachments) == 0 && len(tab.QuotedRefs) == 0 {
 								return a.beginMessageEdit(pane, tab, t, a.editableMessage(tab, t))
 							}
 							if k.Key != ui.KeyEnter {
@@ -4093,12 +4117,9 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 								return true
 							}
 							if k.Mods == ui.Cmd|ui.Shift {
-								tab.ComposerInput = k.Text()
+								tab.ComposerInput = composerSig.Peek()
 								if strings.TrimSpace(tab.ComposerInput) != "" || len(tab.Attachments) > 0 {
 									a.steerMessageInTab(pane, tab)
-									if tab.ComposerInput == "" {
-										k.SetText("")
-									}
 									a.Sync()
 								}
 								return true
@@ -4106,12 +4127,9 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 							if k.Mods != 0 {
 								return false
 							}
-							tab.ComposerInput = k.Text()
+							tab.ComposerInput = composerSig.Peek()
 							if strings.TrimSpace(tab.ComposerInput) != "" || len(tab.Attachments) > 0 {
 								a.sendMessageInTab(pane, tab)
-								if tab.ComposerInput == "" {
-									k.SetText("")
-								}
 								a.Sync()
 							}
 							return true
@@ -4121,9 +4139,15 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 						return tab.edit
 					}, func(edit, prev *messageEdit) {
 						if edit != nil && edit != prev {
-							area.Focus()
-							end := len([]rune(edit.target.Text))
-							area.SetTextSelection(end, end)
+							// The editor applies the replacement draft before it can place the caret.
+							c.Post(func() {
+								if tab.edit != edit || !area.Valid() {
+									return
+								}
+								area.Focus()
+								end := len([]rune(edit.target.Text))
+								area.SetTextSelection(end, end)
+							})
 						}
 					})
 					area.Key("comp-"+tab.ID).
@@ -4151,13 +4175,24 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 										a.focusPane(pane)
 										a.openAttachmentPickerForTab(tab)
 									})
-								components.GhostButton(pal, a.t("chat.terminal"), icons.terminal, pal.TextMuted, tab.ShowTray).
-									Key("comp-term-" + tab.ID).
-									OnClick(func() {
+								trackRev(&t.sessionRev)
+								if a.canShowGoalToggle(tab, t) {
+									a.renderGoalToggle(pal, pane, tab, t, t.Provider, composerSig, area, surface)
+								}
+								ui.Dynamic(func() {
+									label := a.t("chat.terminal")
+									var button ui.Element
+									if compactGoal() {
+										button = components.IconButton(pal, label, icons.terminal, tab.ShowTray).Tooltip(label)
+									} else {
+										button = components.GhostButton(pal, label, icons.terminal, pal.TextMuted, tab.ShowTray)
+									}
+									button.Key("comp-term-" + tab.ID).OnClick(func() {
 										a.focusPane(pane)
 										a.toggleTerminalTrayForTab(tab)
 										a.markChat()
 									})
+								})
 								modelLbl := a.composerModelLabel(prov, model, effort, compact) + a.speedSuffix(*tab.composerTier(t))
 								modelWrap := ui.Box().Key("comp-mdl-" + tab.ID)
 								modelWrap.Children(func() {
@@ -4204,16 +4239,23 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 
 							ui.Dynamic(func() {
 								hasDraft := strings.TrimSpace(composerSig.Get()) != "" || len(tab.Attachments) > 0
-								busy := isRunning && !(hasDraft && t.monitoringTasks())
+								goalDraft := agent.IsGoalCommand(agent.Provider(t.Provider), composerSig.Peek())
+								busy := isRunning && (goalDraft || !(hasDraft && t.monitoringTasks()))
 								ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 									if busy && hasDraft && cliInstalled {
-										components.GhostButton(pal, a.t("chat.steer"), icons.arrowUp, pal.Warning, false).
-											Key("comp-steer-" + tab.ID).
-											OnClick(func() {
-												a.steerMessageInTab(pane, tab)
-												a.Sync()
-											})
-										components.PrimaryButton(pal, a.t("chat.queue"), icons.send).
+										submitLabel := a.t("chat.send")
+										if !codexGoalCommand(t, composerSig.Peek()) {
+											submitLabel = a.t("chat.queue")
+										}
+										if !goalDraft {
+											components.GhostButton(pal, a.t("chat.steer"), icons.arrowUp, pal.Warning, false).
+												Key("comp-steer-" + tab.ID).
+												OnClick(func() {
+													a.steerMessageInTab(pane, tab)
+													a.Sync()
+												})
+										}
+										components.PrimaryButton(pal, submitLabel, icons.send).
 											Key("comp-queue-" + tab.ID).
 											OnClick(func() {
 												a.sendMessageInTab(pane, tab)
@@ -4241,7 +4283,7 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 									if !cliInstalled {
 										return
 									}
-									if !compact {
+									if !compact && !compactGoal() {
 										components.Keycap(pal, "↵", false)
 									}
 									components.PrimaryButton(pal, a.t("chat.send"), icons.send).
