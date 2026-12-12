@@ -4,6 +4,18 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.27.0 (2026-12-12)
+
+Changes since `v0.26.0`.
+
+- fix(handoff): prioritize useful context and avoid duplicate history (#158)
+- fix(ui): use brand colors for desktop agent icons (#156)
+- perf(desktop): reduce rendering and memory costs in large workspaces (#155)
+- feat(agent): support GitHub Copilot CLI, Qwen Code, Kiro and Cline (#154)
+- fix(chat): keep activity from splitting streamed replies (#153)
+- fix(desktop): notify users when agents ask questions (#152)
+- fix(ui): preserve active chat sessions when switching to TUI (#151)
+
 ## v0.26.0 (2026-12-12)
 
 Changes since `v0.25.0`.
