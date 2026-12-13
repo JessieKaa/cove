@@ -4,6 +4,13 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.29.3 (2026-12-13)
+
+Changes since `v0.29.2`.
+
+- fix(agent): isolate Codex child thread notifications (#183)
+- fix(agent): keep ZCode sessions alive for background subagents (#182)
+
 ## v0.29.2 (2026-12-13)
 
 Changes since `v0.29.1`.
