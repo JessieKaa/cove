@@ -4,6 +4,15 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.29.2 (2026-12-13)
+
+Changes since `v0.29.1`.
+
+- fix(agent): respect OpenCode model reasoning options (#181)
+- fix(agent): avoid guessed reasoning levels for custom Droid models (#180)
+- fix(agent): only offer Kimi reasoning levels reported by the CLI (#179)
+- fix(agent): preserve ZCode reasoning levels on model selection (#178)
+
 ## v0.29.1 (2026-12-13)
 
 Changes since `v0.29.0`.
