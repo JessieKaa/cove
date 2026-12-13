@@ -35,8 +35,15 @@ const defaultSidebarWidth = 260
 
 // App holds the full UI state of Cove's pure-Go native workspace.
 type App struct {
-	Win          *mygo.Window
-	windowActive ui.Reader[bool]
+	activePage       string
+	selectedAgent    *ui.Signal[Provider]
+	agentsCollapsed  *ui.Signal[bool]
+	inboxCategory    *ui.Signal[int]
+	inboxCollapsed   *ui.Signal[bool]
+	inboxQuery       *ui.Signal[string]
+	quotaPopoverOpen *ui.Signal[bool]
+	Win              *mygo.Window
+	windowActive     ui.Reader[bool]
 
 	Repos   []Repo
 	Threads []*Thread
@@ -1120,20 +1127,16 @@ func (a *App) SavePreferences() {
 // OpenSettings toggles or opens the Arc-styled Settings page.
 func (a *App) OpenSettings() {
 	a.ShowOnboarding = false
-	a.LangPicker.Open = false
-	a.closeRepoMenu()
-	a.closeFontPicker()
-	a.closeModelPicker()
+	a.closeTransientMenus()
+	a.CommandPalette.Open = false
 	a.ShowSettings = true
 	a.Sync()
 }
 
 // OpenOnboarding reopens the 2-step setup wizard from step 1.
 func (a *App) OpenOnboarding() {
-	a.LangPicker.Open = false
-	a.closeRepoMenu()
-	a.closeFontPicker()
-	a.closeModelPicker()
+	a.closeTransientMenus()
+	a.CommandPalette.Open = false
 	a.OnboardingStep = 0
 	a.ShowOnboarding = true
 	a.Sync()
@@ -1309,6 +1312,7 @@ func (a *App) ToggleSidebar() {
 	if a.ShowSettings {
 		a.closeSettings()
 	}
+	a.activePage = ""
 	a.SidebarHidden = !a.SidebarHidden
 	a.closeRepoMenu()
 	a.closeSessionMenu()
@@ -1323,6 +1327,7 @@ func (a *App) ToggleDiffPanel() {
 	if a.ShowSettings {
 		a.closeSettings()
 	}
+	a.activePage = ""
 	a.toggleDiffPanel()
 	a.markScreen()
 	a.markDiff()
@@ -1330,6 +1335,8 @@ func (a *App) ToggleDiffPanel() {
 
 // ToggleSplit toggles side-by-side 2-pane chat mode.
 func (a *App) ToggleSplit() {
+	a.ShowSettings = false
+	a.activePage = ""
 	a.toggleSplitPane()
 }
 
@@ -1744,6 +1751,22 @@ func (a *App) View() {
 			}
 			return
 		}
+		if a.CommandPalette.Open {
+			return
+		}
+		if a.closeQuotaPopover() {
+			return
+		}
+		if a.ModelPicker.Open {
+			a.closeModelPicker()
+			return
+		}
+		if a.activePage != "" {
+			if a.activePage == "inbox" && a.inboxQuery != nil && strings.TrimSpace(a.inboxQuery.Peek()) != "" {
+				a.inboxQuery.Set("")
+			}
+			return
+		}
 		if a.LightboxImagePath != "" {
 			a.closeImageLightbox()
 			a.markOverlays()
@@ -1763,15 +1786,29 @@ func (a *App) View() {
 		} else if a.LangPicker.Open {
 			a.LangPicker.Open = false
 			a.markOverlays()
-		} else if tab := a.activeTab(); tab != nil && tab.edit != nil && !a.CommandPalette.Open {
+		} else if a.handoff != nil && a.handoff.kind != handoffContinue {
+			a.handoff = nil
+			a.markDiff()
+			a.markOverlays()
+		} else if tab := a.activeTab(); tab != nil && tab.edit != nil {
 			a.finishMessageEdit(tab)
 		}
 	})
 
-	ui.Shortcut(ui.Cmd, ui.KeyB, a.ToggleSidebar)
-	ui.Shortcut(ui.Cmd, ui.KeyD, a.ToggleDiffPanel)
+	ui.Shortcut(ui.Cmd, ui.KeyB, func() {
+		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
+			return
+		}
+		a.ToggleSidebar()
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyD, func() {
+		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
+			return
+		}
+		a.ToggleDiffPanel()
+	})
 	openNewTab := func() {
-		if a.ShowOnboarding || a.ShowSettings {
+		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
 			return
 		}
 		a.openBlankTab(a.focusedPane())
@@ -1780,7 +1817,7 @@ func (a *App) View() {
 	ui.Shortcut(ui.Cmd, ui.KeyT, openNewTab)
 	ui.Shortcut(ui.Cmd, ui.KeyN, openNewTab)
 	ui.Shortcut(ui.Cmd, ui.KeyW, func() {
-		if a.ShowOnboarding || a.ShowSettings {
+		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
 			return
 		}
 		p := a.focusedPane()
@@ -1788,7 +1825,7 @@ func (a *App) View() {
 		a.markPanes()
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyR, func() {
-		if a.ShowOnboarding || a.ShowSettings {
+		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
 			return
 		}
 		p := a.focusedPane()
@@ -1798,7 +1835,7 @@ func (a *App) View() {
 		}
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyBackslash, func() {
-		if a.ShowOnboarding || a.ShowSettings {
+		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
 			return
 		}
 		a.toggleSplitPane()
@@ -1809,20 +1846,20 @@ func (a *App) View() {
 			return
 		}
 		a.navBack()
-		a.markTabs()
+		a.Sync()
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyBracketRight, func() {
 		if a.ShowOnboarding || a.ShowSettings || !a.canNavForward() {
 			return
 		}
 		a.navForward()
-		a.markTabs()
+		a.Sync()
 	})
 	tabNumKeys := []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9}
 	for i, key := range tabNumKeys {
 		idx := i
 		ui.Shortcut(ui.Cmd, key, func() {
-			if a.ShowOnboarding || a.ShowSettings {
+			if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
 				return
 			}
 			p := a.focusedPane()
@@ -1839,7 +1876,7 @@ func (a *App) View() {
 		})
 	}
 	ui.Shortcut(ui.Ctrl, ui.KeyBackquote, func() {
-		if a.ShowOnboarding || a.ShowSettings {
+		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
 			return
 		}
 		if tab := a.activeTab(); tab != nil {
@@ -1868,10 +1905,14 @@ func (a *App) View() {
 		if a.sig.showOnboarding.Get() {
 			return "onboarding:" + loc + ":" + winLoc
 		}
-		if a.sig.showSettings.Get() {
-			return "settings:" + loc + ":" + winLoc
-		}
 		return "workspace:" + loc + ":" + winLoc
+	}
+
+	pageKey := func() string {
+		if a.sig.showSettings.Get() {
+			return "settings"
+		}
+		return a.sig.activePage.Get()
 	}
 
 	fontKey := func() string {
@@ -1885,18 +1926,34 @@ func (a *App) View() {
 				switch {
 				case strings.HasPrefix(mode, "onboarding:"):
 					a.renderOnboarding(activePal)
-				case strings.HasPrefix(mode, "settings:"):
-					a.renderSettingsPage(activePal)
 				default:
-					ui.Show(func() bool { return a.sig.sidebarHidden.Get() },
-						func() { a.renderMainArea(activePal) },
-						func() {
-							ui.Split(a.sig.sidebarWidth,
-								func() { a.renderSidebar(activePal) },
-								func() { a.renderMainArea(activePal) },
-							).Reset(defaultSidebarWidth).Style(style.Width(style.Fill), style.Height(style.Fill))
-						},
-					)
+					ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+						a.renderNavRail(activePal)
+						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
+							ui.DynamicOn(pageKey, func(page string) {
+								switch page {
+								case "settings":
+									a.renderSettingsPage(activePal)
+									return
+								case "agents":
+									a.renderAgents(activePal)
+									return
+								case "inbox":
+									a.renderInbox(activePal)
+									return
+								}
+								ui.Show(func() bool { return a.sig.sidebarHidden.Get() },
+									func() { a.renderMainArea(activePal) },
+									func() {
+										ui.Split(a.sig.sidebarWidth,
+											func() { a.renderSidebar(activePal) },
+											func() { a.renderMainArea(activePal) },
+										).Reset(defaultSidebarWidth).Style(style.Width(style.Fill), style.Height(style.Fill))
+									},
+								)
+							})
+						})
+					})
 				}
 			})
 
@@ -1948,7 +2005,10 @@ func (a *App) renderToastViewport(pal components.Palette) {
 						topPad = 18
 					case a.sig.showSettings.Get():
 						topPad = 18
-						leftPad = 240
+						leftPad = navRailWidth + a.sig.sidebarWidth.Get()
+					case a.sig.activePage.Get() != "":
+						topPad = 18
+						leftPad = navRailWidth
 					default:
 						topPad = 96
 						winBounds := a.currentWinBounds()
@@ -1962,7 +2022,9 @@ func (a *App) renderToastViewport(pal components.Palette) {
 							leftPad = max(0, chatBounds.X)
 							rightPad = max(0, winBounds.W-(chatBounds.X+chatBounds.W))
 						} else if !a.sig.sidebarHidden.Get() {
-							leftPad = a.sig.sidebarWidth.Get()
+							leftPad = navRailWidth + a.sig.sidebarWidth.Get()
+						} else {
+							leftPad = navRailWidth
 						}
 					}
 					return style.Of(style.Top(topPad), style.Left(leftPad), style.Right(rightPad))
@@ -2047,26 +2109,46 @@ func (a *App) selectThread(id string) {
 	a.openThreadInPane(target, id)
 }
 
-func (a *App) recordNav(threadID string) {
-	if a.navigatingHistory || threadID == "" {
+const navPagePrefix = "page:"
+
+func (a *App) recordNav(entry string) {
+	if a.navigatingHistory || entry == "" {
 		return
 	}
 	if len(a.NavHistory) > 0 && a.NavIdx >= 0 && a.NavIdx < len(a.NavHistory) {
-		if a.NavHistory[a.NavIdx] == threadID {
+		if a.NavHistory[a.NavIdx] == entry {
 			return
 		}
 		a.NavHistory = a.NavHistory[:a.NavIdx+1]
 	}
-	a.NavHistory = append(a.NavHistory, threadID)
+	a.NavHistory = append(a.NavHistory, entry)
 	if len(a.NavHistory) > 50 {
 		a.NavHistory = a.NavHistory[len(a.NavHistory)-50:]
 	}
 	a.NavIdx = len(a.NavHistory) - 1
 }
 
+func (a *App) navEntryValid(entry string) bool {
+	if strings.HasPrefix(entry, navPagePrefix) {
+		page := strings.TrimPrefix(entry, navPagePrefix)
+		return page == "" || page == "agents" || page == "inbox"
+	}
+	return a.threadByID(entry) != nil
+}
+
+func (a *App) applyNavEntry(entry string) {
+	a.navigatingHistory = true
+	defer func() { a.navigatingHistory = false }()
+	if strings.HasPrefix(entry, navPagePrefix) {
+		a.setActivePage(strings.TrimPrefix(entry, navPagePrefix))
+		return
+	}
+	a.selectThread(entry)
+}
+
 func (a *App) canNavBack() bool {
 	for i := a.NavIdx - 1; i >= 0; i-- {
-		if a.threadByID(a.NavHistory[i]) != nil {
+		if a.navEntryValid(a.NavHistory[i]) {
 			return true
 		}
 	}
@@ -2075,7 +2157,7 @@ func (a *App) canNavBack() bool {
 
 func (a *App) canNavForward() bool {
 	for i := a.NavIdx + 1; i < len(a.NavHistory); i++ {
-		if a.threadByID(a.NavHistory[i]) != nil {
+		if a.navEntryValid(a.NavHistory[i]) {
 			return true
 		}
 	}
@@ -2084,12 +2166,10 @@ func (a *App) canNavForward() bool {
 
 func (a *App) navBack() {
 	for i := a.NavIdx - 1; i >= 0; i-- {
-		id := a.NavHistory[i]
-		if a.threadByID(id) != nil {
+		entry := a.NavHistory[i]
+		if a.navEntryValid(entry) {
 			a.NavIdx = i
-			a.navigatingHistory = true
-			a.selectThread(id)
-			a.navigatingHistory = false
+			a.applyNavEntry(entry)
 			return
 		}
 	}
@@ -2097,12 +2177,10 @@ func (a *App) navBack() {
 
 func (a *App) navForward() {
 	for i := a.NavIdx + 1; i < len(a.NavHistory); i++ {
-		id := a.NavHistory[i]
-		if a.threadByID(id) != nil {
+		entry := a.NavHistory[i]
+		if a.navEntryValid(entry) {
 			a.NavIdx = i
-			a.navigatingHistory = true
-			a.selectThread(id)
-			a.navigatingHistory = false
+			a.applyNavEntry(entry)
 			return
 		}
 	}
@@ -3073,6 +3151,7 @@ func (a *App) simulateBackgroundHook() {
 	}
 	headline := "Run git push -u origin " + target.Branch
 	target.Status = StatusWaiting
+	target.touchActivity()
 	target.Messages = append(target.Messages, &Message{
 		ID:   a.nextID("msg-hook"),
 		Text: a.t("reply.hookPushPrompt"),
@@ -3640,4 +3719,35 @@ func truncateRunes(s string, maxLen int) string {
 		return s
 	}
 	return string(r[:maxLen]) + "…"
+}
+
+// tooltipText keeps hover tooltips compact and legible when backing fields
+// span multiple paragraphs.
+func tooltipText(s string) string {
+	return truncateTooltip(s, 200, 6)
+}
+
+func truncateTooltip(text string, maxRunes, maxLines int) string {
+	text = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"))
+	if text == "" {
+		return ""
+	}
+	truncated := false
+	if maxLines > 0 {
+		lines := strings.Split(text, "\n")
+		if len(lines) > maxLines {
+			text = strings.TrimRight(strings.Join(lines[:maxLines], "\n"), " \t\n")
+			truncated = true
+		}
+	}
+	if maxRunes > 0 {
+		if r := []rune(text); len(r) > maxRunes {
+			text = strings.TrimRight(string(r[:maxRunes]), " \t\n")
+			truncated = true
+		}
+	}
+	if truncated {
+		return strings.TrimSuffix(text, "…") + "…"
+	}
+	return text
 }

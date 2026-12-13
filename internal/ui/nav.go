@@ -1,0 +1,236 @@
+package coveui
+
+import (
+	"cove/internal/components"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+const (
+	navRailWidth              = 48
+	panelHeaderHeight float32 = 40
+)
+
+// TitleBar.Left is measured from the window edge. Both sidebar and tab strip
+// already start one navigation rail in from that edge.
+func workspaceTitleInset(bar ui.TitleBar) float32 {
+	return max(8, bar.Left-navRailWidth+8)
+}
+
+// GTK can place window controls on either or both sides. Only the panel
+// touching each window edge should reserve the corresponding inset.
+func panelContentHeader(p components.Palette, collapsed *ui.Signal[bool]) s.Attr {
+	bar := ui.Current().TitleBar()
+	return s.Of(
+		s.Height(func() s.Length { return s.Px(max(panelHeaderHeight, bar.Get().Height)) }),
+		s.NoShrink(true), s.Align(s.Center), s.Gap(8),
+		s.Background(p.Stage),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.BorderSubtle),
+		s.Dynamic(func() s.Attr {
+			b := bar.Get()
+			left := float32(18)
+			if collapsed.Get() {
+				left = workspaceTitleInset(b)
+			}
+			return s.Padding(0, 14+b.Right, 0, left)
+		}),
+	)
+}
+
+func (a *App) ensureInboxCollapsed() *ui.Signal[bool] {
+	if a.inboxCollapsed == nil {
+		a.inboxCollapsed = ui.NewSignal(false)
+	}
+	return a.inboxCollapsed
+}
+
+func (a *App) ensureAgentsCollapsed() *ui.Signal[bool] {
+	if a.agentsCollapsed == nil {
+		a.agentsCollapsed = ui.NewSignal(false)
+	}
+	return a.agentsCollapsed
+}
+
+func (a *App) ensureQuotaPopoverOpen() *ui.Signal[bool] {
+	if a.quotaPopoverOpen == nil {
+		a.quotaPopoverOpen = ui.NewSignal(false)
+	}
+	return a.quotaPopoverOpen
+}
+
+func (a *App) closeQuotaPopover() bool {
+	if a.quotaPopoverOpen != nil && a.quotaPopoverOpen.Peek() {
+		a.quotaPopoverOpen.Set(false)
+		return true
+	}
+	return false
+}
+
+func (a *App) closeTransientMenus() {
+	a.closeTabContextMenu()
+	a.closeSessionMenu()
+	a.closeRepoMenu()
+	a.closeFontPicker()
+	a.closeModelPicker()
+	a.closeQuotaPopover()
+	a.SimplePicker.Open = false
+	a.LangPicker.Open = false
+}
+
+func (a *App) renderNavHistoryButtons(pal components.Palette) {
+	ui.Dynamic(func() {
+		a.sig.sidebarRev.Get()
+		a.sig.tabsRev.Get()
+		a.sig.activePage.Get()
+		ui.Row().Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			disabled := s.Disabled(s.Opacity(0.4), s.Cursor(s.CursorDefault))
+			components.IconButton(pal, a.t("sidebar.navBack"), icons.arrowLeft, false).
+				Key("nav-back").Disabled(!a.canNavBack()).Style(disabled).
+				OnClick(func() { a.navBack(); a.Sync() })
+			components.IconButton(pal, a.t("sidebar.navForward"), icons.arrowRight, false).
+				Key("nav-forward").Disabled(!a.canNavForward()).Style(disabled).
+				OnClick(func() { a.navForward(); a.Sync() })
+		})
+	})
+}
+
+func (a *App) renderSidebarTitleBar(pal components.Palette, toggleKey string, onToggle func()) {
+	bar := ui.Current().TitleBar()
+	ui.Row().DragWindow().Style(
+		s.Height(func() s.Length { return s.Px(max(panelHeaderHeight, bar.Get().Height)) }),
+		s.Padding(func() s.Edges { return s.Pad(0, 8, 0, workspaceTitleInset(bar.Get())) }),
+		s.Align(s.Center), s.Gap(6), s.NoShrink(true),
+	).Children(func() {
+		ui.Show(func() bool { return bar.Get().Left == 0 }, func() {
+			ui.Image(icons.logo).Style(s.Width(20), s.Height(20), s.NoShrink(true))
+			ui.Text("Cove").Style(s.FontSize(14), s.FontWeight(components.WeightMedium), s.LetterSpacing(components.TrackingHeading), s.TextColor(pal.Text), s.SingleLine(true))
+		})
+		a.renderNavHistoryButtons(pal)
+		ui.Box().Style(s.Grow(1))
+		label := a.t("tab.toggleSidebarLabel")
+		components.IconButton(pal, label, icons.panelLeft, false).Key(toggleKey).Tooltip(label).OnClick(onToggle)
+	})
+}
+
+func (a *App) setActivePage(page string) {
+	a.closeTransientMenus()
+	if page == "inbox" {
+		if a.inboxCategory == nil {
+			a.inboxCategory = ui.NewSignal(inboxAll)
+		} else if a.activePage != "inbox" {
+			a.inboxCategory.Set(inboxAll)
+		}
+	}
+	a.activePage = page
+	if page == "" {
+		if a.ActiveThreadID != "" {
+			a.recordNav(a.ActiveThreadID)
+		} else {
+			a.recordNav(navPagePrefix)
+		}
+	} else {
+		a.recordNav(navPagePrefix + page)
+	}
+	if page == "agents" && a.Win != nil && !a.agentUpdateChecked {
+		a.CheckAgentUpdates(false)
+	}
+	a.Sync()
+}
+
+func (a *App) renderNavRail(p components.Palette) {
+	bar := ui.Current().TitleBar()
+	inboxCollapsed := a.ensureInboxCollapsed()
+	agentsCollapsed := a.ensureAgentsCollapsed()
+	ui.Column().Key("nav-rail").Style(
+		s.Width(navRailWidth), s.Height(s.Fill), s.NoShrink(true), s.Background(p.Stage),
+		s.Align(s.Center), s.Padding(0, 0, 12, 0), s.Gap(7),
+	).Children(func() {
+		ui.Box().DragWindow().Style(s.Height(func() s.Length {
+			return s.Px(max(panelHeaderHeight, bar.Get().Height))
+		}), s.Width(s.Fill), s.NoShrink(true))
+		// When a page's rounded sidebar card is visible, its own left border separates
+		// it from the rail; draw the rail edge only when the sidebar is collapsed.
+		ui.Show(func() bool {
+			if a.sig.showSettings.Get() {
+				return false
+			}
+			switch a.sig.activePage.Get() {
+			case "agents":
+				return agentsCollapsed.Get()
+			case "inbox":
+				return inboxCollapsed.Get()
+			default:
+				return a.sig.sidebarHidden.Get()
+			}
+		}, func() {
+			ui.Box().PassThrough(true).Style(
+				s.Position(s.Absolute), s.Right(0), s.Bottom(0), s.Width(1), s.Background(p.BorderSubtle),
+				s.Top(func() s.Length {
+					return s.Px(max(panelHeaderHeight, bar.Get().Height))
+				}),
+			)
+		})
+		for _, item := range []struct {
+			page, label string
+			icon        *ui.SVG
+		}{
+			{"", "app.menu.workspace", icons.chatIcon},
+			{"agents", "agents.title", icons.brain},
+			{"inbox", "inbox.title", icons.inbox},
+		} {
+			itemPage := item.page
+			label := a.t(item.label)
+			ui.Box().Key("nav-slot-"+itemPage).Style(s.Width(34), s.Height(34)).Children(func() {
+				components.IconButton(p, label, item.icon, false).Key("nav-"+itemPage).Tooltip(label).Style(
+					s.Width(34), s.Height(34),
+					s.Dynamic(func() s.Attr {
+						if !a.sig.showSettings.Get() && a.sig.activePage.Get() == itemPage {
+							// Keep active fill steady on hover instead of dimming back to SurfaceHover.
+							return s.Of(s.Background(p.SurfaceActive), s.TextColor(p.Text), s.Hover(s.Background(p.SurfaceActive), s.TextColor(p.Text)))
+						}
+						return s.Of(s.Background(s.Transparent), s.TextColor(p.TextMuted), s.Hover(s.Background(p.SurfaceHover), s.TextColor(p.Text)))
+					}),
+				).OnClick(func() {
+					if a.ShowSettings {
+						a.closeSettings()
+					}
+					a.setActivePage(itemPage)
+				})
+				if itemPage == "inbox" {
+					ui.Show(a.hasInboxItems, func() {
+						ui.Box().PassThrough(true).Style(
+							s.Position(s.Absolute), s.Top(5), s.Right(5), s.Width(7), s.Height(7),
+							s.Radius(components.RadiusPill),
+							s.Background(func() s.Color {
+								if a.inboxDotTone() == "warning" {
+									return p.Warning
+								}
+								return p.Unread
+							}),
+							components.StatusMorphTransition,
+						)
+					})
+				}
+			})
+		}
+		ui.Box().DragWindow().Style(s.Grow(1), s.Width(s.Fill))
+		a.renderQuotaPopover(p)
+		settingsLabel := a.t("settings.title")
+		components.IconButton(p, settingsLabel, icons.settings, false).Tooltip(settingsLabel).Key("nav-settings").Style(
+			s.Width(34), s.Height(34),
+			s.Dynamic(func() s.Attr {
+				if a.sig.showSettings.Get() {
+					return s.Of(s.Background(p.SurfaceActive), s.TextColor(p.Text), s.Hover(s.Background(p.SurfaceActive), s.TextColor(p.Text)))
+				}
+				return s.Of(s.Background(s.Transparent), s.TextColor(p.TextMuted), s.Hover(s.Background(p.SurfaceHover), s.TextColor(p.Text)))
+			}),
+		).OnClick(func() {
+			if a.ShowSettings {
+				a.closeSettings()
+			} else {
+				a.OpenSettings()
+			}
+		})
+	})
+}

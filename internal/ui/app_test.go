@@ -542,6 +542,18 @@ func TestFirstLaunchOnboardingFlow(t *testing.T) {
 	}
 }
 
+// clickSettingsAgentsNav clicks the Agents item inside the Settings sidebar
+// (distinct from the top-level Agents icon in the left navigation rail).
+func clickSettingsAgentsNav(t *testing.T, tester *ui.Tester, app *App) {
+	t.Helper()
+	above, ok1 := tester.Find(app.t("settings.nav.appearance"))
+	below, ok2 := tester.Find(app.t("settings.nav.worktrees"))
+	if !ok1 || !ok2 {
+		t.Fatalf("settings nav anchors missing: appearance=%v worktrees=%v", ok1, ok2)
+	}
+	tester.ClickAt(ui.Point{X: above.Center().X, Y: (above.Center().Y + below.Center().Y) / 2})
+}
+
 func TestSettingsPageNavigationAndPersistence(t *testing.T) {
 	prefsPath := filepath.Join(t.TempDir(), "cove", "preferences.json")
 	app, tester := newHeadlessApp(false, "en")
@@ -572,9 +584,7 @@ func TestSettingsPageNavigationAndPersistence(t *testing.T) {
 	}
 
 	// Switch to Agents section and toggle Codex off.
-	if err := tester.Click("Agents"); err != nil {
-		t.Fatalf("click Agents nav item: %v", err)
-	}
+	clickSettingsAgentsNav(t, tester, app)
 	if app.SettingsSection != settingsSecAgents {
 		t.Fatalf("expected SettingsSection Agents, got %d", app.SettingsSection)
 	}
@@ -831,7 +841,7 @@ func TestRealRepoWorktreeAndStreamingAgentSession(t *testing.T) {
 		tester.SetLocale("en")
 		savePNG(t, filepath.Join(dir, "cove-live-agent-en.png"), tester.Image())
 		_ = tester.Click("Settings")
-		_ = tester.Click("Agents")
+		clickSettingsAgentsNav(t, tester, app)
 		savePNG(t, filepath.Join(dir, "cove-settings-agents-cli.png"), tester.Image())
 	}
 }
@@ -1881,6 +1891,168 @@ func TestPerAgentPermissionPickerPopover(t *testing.T) {
 	}
 	if app.activeThread().Mode != agent.ModeCodexReadOnly {
 		t.Fatalf("expected ModeCodexReadOnly, got %q", app.activeThread().Mode)
+	}
+}
+
+func TestWorkspaceTitleBar(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		t.Run(locale, func(t *testing.T) {
+			app, tester := newHeadlessApp(locale == "zh-Hans", locale)
+			t.Cleanup(app.Close)
+			bar := ui.TitleBar{Height: 40, Left: 78}
+			tester.SetTitleBar(bar)
+			checkStrip := func(state string) {
+				t.Helper()
+				img := tester.Image()
+				if dir := os.Getenv("COVE_SCREENSHOT_DIR"); dir != "" {
+					savePNG(t, filepath.Join(dir, "chrome-"+locale+"-"+state+".png"), img.SubImage(image.Rect(0, 0, 530, 310)))
+				}
+				// The native controls overlay this strip, including the edge of the rail.
+				for x := 1; x < int(bar.Left); x++ {
+					if img.At(x, 20) != img.At(0, 20) {
+						t.Errorf("%s: title bar interrupted at x=%d", state, x)
+						break
+					}
+				}
+			}
+			checkStrip("expanded")
+			label := app.t("tab.toggleSidebarLabel")
+			back, b := tester.Find(app.t("sidebar.navBack"))
+			forward, f := tester.Find(app.t("sidebar.navForward"))
+			toggle, ok := tester.Find(label)
+			if !b || !f || !ok || back.X < bar.Left || back.X > bar.Left+12 || forward.X < back.X+back.W || toggle.X < forward.X+forward.W {
+				t.Errorf("expected history next to window controls, then sidebar toggle: back=%v forward=%v toggle=%v", back, forward, toggle)
+			}
+			if err := tester.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			tester.Advance(400 * time.Millisecond)
+			checkStrip("collapsed")
+			if show, ok := tester.Find(label); !app.SidebarHidden || !ok || show.X < bar.Left || show.X > bar.Left+12 {
+				t.Errorf("expected collapsed sidebar toggle next to window controls, got %v", show)
+			}
+			if err := tester.Click(label); err != nil || app.SidebarHidden {
+				t.Fatalf("reopen sidebar: %v", err)
+			}
+			for _, page := range []string{"agents", "inbox"} {
+				app.setActivePage(page)
+				tester.Frame()
+				checkStrip(page + "-expanded")
+				pBack, pb := tester.Find(app.t("sidebar.navBack"))
+				pFwd, pf := tester.Find(app.t("sidebar.navForward"))
+				pToggle, pok := tester.Find(label)
+				if !pb || !pf || !pok || pBack.X < bar.Left || pBack.X > bar.Left+12 || pFwd.X < pBack.X+pBack.W || pToggle.X < pFwd.X+pFwd.W {
+					t.Errorf("%s: expected history next to window controls, then sidebar toggle: back=%v forward=%v toggle=%v", page, pBack, pFwd, pToggle)
+				}
+				if err := tester.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tester.Advance(400 * time.Millisecond)
+				checkStrip(page + "-collapsed")
+				if show, ok := tester.Find(label); !ok || show.X < bar.Left || show.X > bar.Left+12 {
+					t.Errorf("%s: expected collapsed sidebar toggle next to window controls, got %v", page, show)
+				}
+				if err := tester.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tester.Advance(400 * time.Millisecond)
+			}
+			// Navigate back from inbox -> agents -> workspace, then forward to agents.
+			if err := tester.Click(app.t("sidebar.navBack")); err != nil || app.activePage != "agents" {
+				t.Fatalf("expected back from inbox to agents, got page=%q err=%v", app.activePage, err)
+			}
+			if err := tester.Click(app.t("sidebar.navBack")); err != nil || app.activePage != "" {
+				t.Fatalf("expected back from agents to workspace, got page=%q err=%v", app.activePage, err)
+			}
+			if err := tester.Click(app.t("sidebar.navForward")); err != nil || app.activePage != "agents" {
+				t.Fatalf("expected forward from workspace to agents, got page=%q err=%v", app.activePage, err)
+			}
+		})
+	}
+}
+
+func TestDesktopTitleBarInsets(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		left, right float32
+	}{
+		{"windows", 0, 138},
+		{"linux-right", 0, 112},
+		{"linux-left", 126, 0},
+		{"linux-both", 126, 64},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, tester := newHeadlessApp(true, "en")
+			t.Cleanup(app.Close)
+			tester.SetTitleBar(ui.TitleBar{Height: 40, Bottom: 40, Left: tc.left, Right: tc.right})
+			width := float32(1320)
+			resize := func(w float32) {
+				width = w
+				tester.Resize(w, 840)
+				// Element.Size publishes the new panel width after the resize frame.
+				tester.Frame()
+			}
+			check := func(key string) {
+				t.Helper()
+				r, ok := tester.Find(app.t(key))
+				if !ok || r.X+r.W > width || r.Y < 40 && (r.X < tc.left || r.X+r.W > width-tc.right) {
+					t.Errorf("%s: %s overlaps window controls or missing: %v", app.activePage, key, r)
+				}
+			}
+			capture := func(state string) {
+				if dir := os.Getenv("COVE_SCREENSHOT_DIR"); dir != "" {
+					savePNG(t, filepath.Join(dir, "chrome-"+tc.name+"-"+state+".png"), tester.Image().SubImage(image.Rect(0, 0, int(width), 130)))
+				}
+			}
+			app.ShowDiff = true
+			app.Sync()
+			tester.Advance(400 * time.Millisecond)
+			check("diff.closePanel")
+			capture("diff")
+			resize(880)
+			check("diff.closePanel")
+			capture("diff-small")
+			resize(1320)
+			app.ShowDiff = false
+			app.Sync()
+			tester.Frame()
+			check("sidebar.navBack")
+			check("tab.toggleThemeLabel")
+			capture("workspace")
+			if err := tester.Click(app.t("tab.splitChatLabel")); err != nil {
+				t.Fatal(err)
+			}
+			tester.Frame()
+			check("tab.splitChatLabel")
+			capture("split")
+			resize(880)
+			check("tab.splitChatLabel")
+			newTab := "Tab " + app.tabTitle(app.lang(), app.Panes[1].Tabs[0])
+			if err := tester.Click(newTab); err != nil {
+				t.Fatalf("split tab unreachable: %v", err)
+			}
+			if err := tester.Click(newTab); err != nil {
+				t.Fatalf("split tab shifted after focus: %v", err)
+			}
+			capture("split-small")
+			resize(1320)
+			for _, page := range []string{"agents", "inbox"} {
+				app.setActivePage(page)
+				tester.Frame()
+				capture(page)
+				if page == "agents" {
+					check("settings.agents.redetect")
+				}
+				if err := tester.Click(app.t("tab.toggleSidebarLabel")); err != nil {
+					t.Fatal(err)
+				}
+				check("tab.toggleSidebarLabel")
+				check("sidebar.navBack")
+				if page == "agents" {
+					check("settings.agents.redetect")
+				}
+			}
+		})
 	}
 }
 
@@ -4631,9 +4803,7 @@ func TestSettingsPerAgentDefaultModel(t *testing.T) {
 	if err := tester.Click("Settings"); err != nil {
 		t.Fatalf("click Settings: %v", err)
 	}
-	if err := tester.Click("Agents"); err != nil {
-		t.Fatalf("click Agents nav: %v", err)
-	}
+	clickSettingsAgentsNav(t, tester, app)
 
 	// 1. Configure Claude default model -> Claude Opus · Extra High.
 	if err := tester.Click("Claude Default model"); err != nil {

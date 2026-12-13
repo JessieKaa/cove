@@ -42,18 +42,10 @@ func (a *App) renderSettingsPage(pal components.Palette) {
 	c := ui.Current()
 	bar := c.TitleBar()
 
-	topH := func() s.Length { return s.Px(max(float32(40), bar.Get().Height)) }
-	topPad := func() s.Edges {
-		padL := float32(12)
-		if l := bar.Get().Left; l > 0 {
-			padL = l + 8
-		}
-		return s.Pad(0, 10, 0, padL)
-	}
+	topH := func() s.Length { return s.Px(max(panelHeaderHeight, bar.Get().Height)) }
 
-	// Full-height split layout matching native macOS System Settings & Cove's
-	// main workspace: the left navigation rail extends seamlessly behind the
-	// traffic lights while the right content pane stays open and borderless.
+	// Unified shell inside the left navigation rail: matches Workspace, Agents,
+	// and Inbox with a 40px Stage title strip and 14px top-left rounded sidebar.
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.Height(s.Fill),
@@ -63,20 +55,17 @@ func (a *App) renderSettingsPage(pal components.Palette) {
 		s.LetterSpacing(components.TrackingBody),
 		s.Align(s.Stretch),
 	).Children(func() {
-		// Left navigation sidebar (full window height, seamless under traffic lights).
-		ui.Column().Style(
-			s.Width(240),
+		ui.Column().Key("settings-sidebar").Style(
+			s.Width(func() s.Length { return s.Px(a.sig.sidebarWidth.Get()) }),
 			s.Height(s.Fill),
-			s.BorderColor(pal.BorderSubtle),
 			s.Background(pal.Stage),
 			s.NoShrink(true),
-			s.BorderWidth(0, 1, 0, 0),
 		).Children(func() {
 			// Top 40px draggable chrome bar aligned with macOS traffic lights.
 			ui.Row().DragWindow().Style(
 				s.Height(topH),
 				s.Width(s.Fill),
-				s.Padding(topPad),
+				s.Padding(func() s.Edges { return s.Pad(0, 8, 0, workspaceTitleInset(bar.Get())) }),
 				s.Align(s.Center),
 				s.Gap(6),
 				s.NoShrink(true),
@@ -98,88 +87,97 @@ func (a *App) renderSettingsPage(pal components.Palette) {
 				})
 			})
 
-			// Compact sidebar search input with ⌘K hint (retained while Settings stays open).
-			ui.Box().Style(s.Width(s.Fill), s.Padding(8, 12, 8, 12), s.NoShrink(true)).Children(func() {
-				ui.Row().Group().Style(
-					s.Width(s.Fill),
-					s.Padding(6, 9),
-					s.Gap(6),
-					s.Radius(components.RadiusControl),
-					s.Background(pal.Surface),
-					s.BorderWidth(1),
-					s.BorderColor(pal.Border),
-					s.Align(s.Center),
-					s.Hover(s.BorderColor(pal.BorderStrong)),
-					s.FocusWithin(s.BorderColor(pal.BorderStrong)),
-					components.HoverTransition,
-				).Children(func() {
-					ui.Icon(icons.search).Style(s.FontSize(12), s.TextColor(pal.TextMuted), s.GroupFocusWithin(s.TextColor(pal.TextSecondary)))
-					ui.TextInputBase(a.sig.settingsSearch).
-						Placeholder(a.t("settings.searchPlaceholder")).
-						Key("settings-search").
-						Style(s.PlaceholderColor(pal.TextMuted), s.FontSize(12), s.TextColor(pal.Text), s.Grow(1))
-					ui.Show(func() bool { return a.sig.settingsSearch.Get() != "" }, func() {
-						clearBtn := ui.ButtonBase().Key("settings-search-clear").Label("Clear search").Style(
-							s.Width(16),
-							s.Height(16),
-							s.Radius(components.RadiusPill),
-							s.Align(s.Center),
-							s.Justify(s.Center),
-							s.Background(pal.SurfaceMuted),
-							s.Cursor(s.CursorPointer),
-							s.NoShrink(true),
-							s.Hover(s.Background(pal.SurfaceActive)),
-							components.PressScale(0.9),
-							components.HoverTransition,
-						).OnClick(func() {
-							a.sig.settingsSearch.Set("")
+			ui.Column().Key("settings-sidebar-content").Style(
+				s.Width(s.Fill), s.Grow(1), s.MinHeight(0),
+				s.Background(pal.Background), s.Radius(14, 0, 0, 0),
+				s.BorderWidth(1, 1, 0, 1), s.BorderColor(pal.BorderSubtle),
+			).Children(func() {
+				// Compact sidebar search input with ⌘K hint (retained while Settings stays open).
+				ui.Box().Style(s.Width(s.Fill), s.Padding(12, 12, 8, 12), s.NoShrink(true)).Children(func() {
+					ui.Row().Group().Style(
+						s.Width(s.Fill),
+						s.Padding(6, 9),
+						s.Gap(6),
+						s.Radius(components.RadiusControl),
+						s.Background(pal.Surface),
+						s.BorderWidth(1),
+						s.BorderColor(pal.Border),
+						s.Align(s.Center),
+						s.Hover(s.BorderColor(pal.BorderStrong)),
+						s.FocusWithin(s.BorderColor(pal.BorderStrong)),
+						components.HoverTransition,
+					).Children(func() {
+						ui.Icon(icons.search).Style(s.FontSize(12), s.TextColor(pal.TextMuted), s.GroupFocusWithin(s.TextColor(pal.TextSecondary)))
+						ui.TextInputBase(a.sig.settingsSearch).
+							Placeholder(a.t("settings.searchPlaceholder")).
+							Key("settings-search").
+							Style(s.PlaceholderColor(pal.TextMuted), s.FontSize(12), s.TextColor(pal.Text), s.Grow(1))
+						ui.Show(func() bool { return a.sig.settingsSearch.Get() != "" }, func() {
+							clearBtn := ui.ButtonBase().Key("settings-search-clear").Label("Clear search").Style(
+								s.Width(16),
+								s.Height(16),
+								s.Radius(components.RadiusPill),
+								s.Align(s.Center),
+								s.Justify(s.Center),
+								s.Background(pal.SurfaceMuted),
+								s.Cursor(s.CursorPointer),
+								s.NoShrink(true),
+								s.Hover(s.Background(pal.SurfaceActive)),
+								components.PressScale(0.9),
+								components.HoverTransition,
+							).OnClick(func() {
+								a.sig.settingsSearch.Set("")
+							})
+							clearBtn.Children(func() {
+								ui.Text("×").Style(s.FontSize(11), s.FontWeight(components.WeightMedium), s.TextColor(pal.TextMuted), s.SingleLine(true))
+							})
+						}, func() {
+							components.Keycap(pal, "⌘K", false)
 						})
-						clearBtn.Children(func() {
-							ui.Text("×").Style(s.FontSize(11), s.FontWeight(components.WeightMedium), s.TextColor(pal.TextMuted), s.SingleLine(true))
-						})
-					}, func() {
-						components.Keycap(pal, "⌘K", false)
 					})
 				})
-			})
 
-			// Section navigation items.
-			ui.Column().Style(s.Width(s.Fill), s.Padding(4, 10, 12, 10), s.Gap(2)).Children(func() {
-				type navDef struct {
-					id   int
-					key  string
-					icon *ui.SVG
-				}
-				items := []navDef{
-					{settingsSecGeneral, "settings.nav.general", icons.sliders},
-					{settingsSecAppearance, "settings.nav.appearance", icons.paletteIcon},
-					{settingsSecAgents, "settings.nav.agents", icons.terminal},
-					{settingsSecWorktrees, "settings.nav.worktrees", icons.branch},
-					{settingsSecRemote, "settings.nav.remote", icons.globe},
-					{settingsSecChat, "settings.nav.chat", icons.chatIcon},
-					{settingsSecNotifications, "settings.nav.notifications", icons.bell},
-				}
-				for _, item := range items {
-					it := item
-					components.NavItem(pal, it.key, it.icon, a.t(it.key), func() bool {
-						return a.sig.settingsSearch.Get() == "" && a.sig.settingsSection.Get() == it.id
-					}).OnClick(func() {
-						a.SettingsSection = it.id
-						a.SettingsSearch = ""
-						a.LangPicker.Open = false
-						a.closeFontPicker()
-						a.closeModelPicker()
-						a.markSettings()
-					})
-				}
+				// Section navigation items.
+				ui.Column().Style(s.Width(s.Fill), s.Padding(4, 10, 12, 10), s.Gap(2)).Children(func() {
+					type navDef struct {
+						id   int
+						key  string
+						icon *ui.SVG
+					}
+					items := []navDef{
+						{settingsSecGeneral, "settings.nav.general", icons.sliders},
+						{settingsSecAppearance, "settings.nav.appearance", icons.paletteIcon},
+						{settingsSecAgents, "settings.nav.agents", icons.terminal},
+						{settingsSecWorktrees, "settings.nav.worktrees", icons.branch},
+						{settingsSecRemote, "settings.nav.remote", icons.globe},
+						{settingsSecChat, "settings.nav.chat", icons.chatIcon},
+						{settingsSecNotifications, "settings.nav.notifications", icons.bell},
+					}
+					for _, item := range items {
+						it := item
+						components.NavItem(pal, it.key, it.icon, a.t(it.key), func() bool {
+							return a.sig.settingsSearch.Get() == "" && a.sig.settingsSection.Get() == it.id
+						}).OnClick(func() {
+							a.SettingsSection = it.id
+							a.SettingsSearch = ""
+							a.LangPicker.Open = false
+							a.closeFontPicker()
+							a.closeModelPicker()
+							a.markSettings()
+						})
+					}
+				})
 			})
 		})
 
-		// Right scrollable settings content with a clean borderless top drag region.
-		ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Background(pal.Background)).Children(func() {
-			ui.Box().DragWindow().Style(s.Width(s.Fill), s.Height(topH), s.NoShrink(true))
+		// Right scrollable settings content with a matching 40px top drag strip.
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Background(pal.Background)).Children(func() {
+			ui.Box().DragWindow().Style(
+				s.Width(s.Fill), s.Height(topH), s.NoShrink(true),
+				s.Background(pal.Stage), s.BorderWidth(0, 0, 1, 0), s.BorderColor(pal.BorderSubtle),
+			)
 
-			ui.ScrollView().Key("settings-scroll").Style(s.Grow(1), s.Width(s.Fill), s.Padding(6, 44, 32, 44)).Children(func() {
+			ui.ScrollView().Key("settings-scroll").Style(s.Grow(1), s.Width(s.Fill), s.Padding(10, 40, 32, 40)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.MaxWidth(720), s.Gap(32), s.Padding(0, 0, 32, 0)).Children(func() {
 						ui.Dynamic(func() {
@@ -238,9 +236,11 @@ func (a *App) renderSettingsPage(pal components.Palette) {
 							}
 
 							if !matchedAny && q != "" {
-								ui.Column().Style(s.Width(s.Fill), s.Padding(40, 0), s.Align(s.Center)).Children(func() {
-									ui.Text(a.t("settings.noResults")).Style(s.FontSize(13), s.TextColor(pal.TextMuted))
-								})
+								components.EmptyState(pal, "settings-no-results", icons.search, a.t("settings.noResults"), "", func() {
+									components.SecondaryButton(pal, a.t("inbox.clear"), icons.closeX).Key("settings-clear-search").OnClick(func() {
+										a.sig.settingsSearch.Set("")
+									})
+								}).Style(s.Padding(48, 24))
 							}
 						})
 					})
@@ -861,8 +861,68 @@ func (a *App) renderSettingsAppearance(pal components.Palette, q string) bool {
 	return true
 }
 
+func (a *App) renderAgentToggle(pal components.Palette, m modelOption) {
+	prov := m.Provider
+	_, installed := a.isCLIInstalled(prov)
+	// A missing CLI appears off while its saved preference survives re-detection.
+	enabled := installed && a.EnabledAgents[prov]
+	ui.Box().Key("agent-toggle").Disabled(!installed).Style(s.NoShrink(true)).Children(func() {
+		swSig := ui.NewSignal(enabled)
+		components.Switch(pal, "sw-agent-"+string(prov), swSig, a.tf("settings.agents.toggle", map[string]any{"agent": m.Name}), func(next bool) {
+			if !next && a.enabledAgentCount() <= 1 {
+				swSig.Set(true)
+				a.toast(a.t("settings.agents.keepOne"))
+				return
+			}
+			a.EnabledAgents[prov] = next
+			a.savePreferences()
+			a.markSettings()
+		})
+	})
+}
+
+func (a *App) renderAgentModelPickerButton(pal components.Palette, m modelOption) {
+	prov := m.Provider
+	defaultModelLabel := a.t("settings.agents.defaultModel")
+	modelText, modelIcon, modelIconColor := a.settingsDefaultModelDisplay(pal, prov)
+	pickerOpen := a.ModelPicker.Open && a.ModelPicker.ForSettings && a.ModelPicker.Provider == prov
+	ui.Box().Key("agent-model-wrap-" + string(prov)).Style(s.NoShrink(true)).Children(func() {
+		trigAttrs := []s.Attr{
+			s.MinWidth(204),
+			s.MaxWidth(268),
+			s.Padding(5, 10),
+			s.Radius(components.RadiusControl),
+			s.Background(pal.Surface),
+			s.BorderWidth(1),
+			s.Justify(s.SpaceBetween),
+			s.Align(s.Center),
+			s.Gap(8),
+			s.Cursor(s.CursorPointer),
+			components.HoverTransition,
+		}
+		if pickerOpen {
+			trigAttrs = append(trigAttrs, s.BorderColor(pal.BorderStrong))
+		} else {
+			trigAttrs = append(trigAttrs, s.BorderColor(pal.Border), s.Hover(s.Background(pal.SurfaceHover)))
+		}
+		var modelTrig ui.Element
+		modelTrig = ui.ButtonBase().Key("set-agent-model-" + string(prov)).
+			Label(m.Name + " " + defaultModelLabel).
+			Style(trigAttrs...).
+			OnClick(func() {
+				a.openSettingsModelPicker(prov, modelTrig.Bounds())
+			})
+		modelTrig.Children(func() {
+			ui.Row().Style(s.Gap(7), s.Align(s.Center), s.Grow(1), s.MinWidth(0)).Children(func() {
+				renderBrandIcon(modelIcon, 13, modelIconColor)
+				ui.Text(modelText).Style(s.FontSize(12), s.FontWeight(components.WeightMedium), s.TextColor(pal.Text), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+			})
+			ui.Icon(icons.chevronD).Style(s.FontSize(12), s.TextColor(pal.TextMuted))
+		})
+	})
+}
+
 func (a *App) renderSettingsAgents(pal components.Palette, q string) bool {
-	c := ui.Current()
 	if a.Win != nil && !a.agentUpdateChecked {
 		a.CheckAgentUpdates(false)
 	}
@@ -941,14 +1001,11 @@ func (a *App) renderSettingsAgents(pal components.Palette, q string) bool {
 			m := item
 			desc := a.t(m.DescKey)
 			prov := m.Provider
-			modelText, modelIcon, modelIconColor := a.settingsDefaultModelDisplay(pal, prov)
+			modelText, _, _ := a.settingsDefaultModelDisplay(pal, prov)
 			if !quotaMatch && !matchesQuery(q, m.Name, m.CLI, desc, defaultModelLabel, modelText, "agent", "model", "default", "update", "version", "install", "更新", "版本", "安装") {
 				continue
 			}
 			known, installed := a.isCLIInstalled(prov)
-			// A missing CLI appears off while its saved preference survives re-detection.
-			enabled := installed && a.EnabledAgents[prov]
-			pickerOpen := installed && a.ModelPicker.Open && a.ModelPicker.ForSettings && a.ModelPicker.Provider == prov
 			updEntry := a.AgentUpdates[prov]
 			inWSL := a.CLIStatus[agent.Provider(prov)].InWSL()
 
@@ -1006,20 +1063,7 @@ func (a *App) renderSettingsAgents(pal components.Palette, q string) bool {
 						} else if known {
 							a.renderAgentInlineInstallControls(pal, m, updEntry)
 						}
-						ui.Box().Key("agent-toggle").Disabled(!installed).Style(s.NoShrink(true)).Children(func() {
-							swSig := ui.NewSignal(enabled)
-							label := a.tf("settings.agents.toggle", map[string]any{"agent": m.Name})
-							components.Switch(pal, "sw-agent-"+string(prov), swSig, label, func(next bool) {
-								if !next && a.enabledAgentCount() <= 1 {
-									swSig.Set(true)
-									c.Toast(a.t("settings.agents.keepOne"))
-									return
-								}
-								a.EnabledAgents[prov] = next
-								a.savePreferences()
-								a.markSettings()
-							})
-						})
+						a.renderAgentToggle(pal, m)
 					})
 				})
 
@@ -1027,41 +1071,7 @@ func (a *App) renderSettingsAgents(pal components.Palette, q string) bool {
 				if installed {
 					ui.Row().Style(s.Width(s.Fill), s.Padding(0, 0, 0, 44), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(16)).Children(func() {
 						ui.Text(defaultModelLabel).Style(s.FontSize(12), s.TextColor(pal.TextSecondary), s.SingleLine(true))
-
-						ui.Box().Key("agent-model-wrap-" + string(prov)).Style(s.NoShrink(true)).Children(func() {
-							trigAttrs := []s.Attr{
-								s.MinWidth(204),
-								s.MaxWidth(268),
-								s.Padding(5, 10),
-								s.Radius(components.RadiusControl),
-								s.Background(pal.Surface),
-								s.BorderWidth(1),
-								s.Justify(s.SpaceBetween),
-								s.Align(s.Center),
-								s.Gap(8),
-								s.Cursor(s.CursorPointer),
-								components.HoverTransition,
-							}
-							if pickerOpen {
-								trigAttrs = append(trigAttrs, s.BorderColor(pal.BorderStrong))
-							} else {
-								trigAttrs = append(trigAttrs, s.BorderColor(pal.Border), s.Hover(s.Background(pal.SurfaceHover)))
-							}
-							var modelTrig ui.Element
-							modelTrig = ui.ButtonBase().Key("set-agent-model-" + string(prov)).
-								Label(m.Name + " " + defaultModelLabel).
-								Style(trigAttrs...).
-								OnClick(func() {
-									a.openSettingsModelPicker(prov, modelTrig.Bounds())
-								})
-							modelTrig.Children(func() {
-								ui.Row().Style(s.Gap(7), s.Align(s.Center), s.Grow(1), s.MinWidth(0)).Children(func() {
-									renderBrandIcon(modelIcon, 13, modelIconColor)
-									ui.Text(modelText).Style(s.FontSize(12), s.FontWeight(components.WeightMedium), s.TextColor(pal.Text), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-								})
-								ui.Icon(icons.chevronD).Style(s.FontSize(12), s.TextColor(pal.TextMuted))
-							})
-						})
+						a.renderAgentModelPickerButton(pal, m)
 					})
 				}
 				a.renderAgentQuota(pal, m, installed)
