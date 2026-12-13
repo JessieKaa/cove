@@ -4,6 +4,16 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.29.1 (2026-12-13)
+
+Changes since `v0.29.0`.
+
+- fix(agent): harden ACP effort resolution, file URIs, and strict-schema fallbacks (#176)
+- fix(agent): do not send Antigravity Orchestrator variants as reasoning effort (#174)
+- fix(agent): use DSH-supported reasoning effort levels instead of xhigh (#175)
+- fix(agent): avoid sending mode IDs to incompatible ACP mode config options (#173)
+- fix(agent): conform ZCode app-server requests to strict schema (#172)
+
 ## v0.29.0 (2026-12-13)
 
 Changes since `v0.28.0`.
