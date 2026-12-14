@@ -39,6 +39,7 @@ const defaultSidebarWidth = 260
 
 // App holds the full UI state of Cove's pure-Go native workspace.
 type App struct {
+	hosts            hostPicker
 	activePage       string
 	selectedAgent    *ui.Signal[Provider]
 	agentsCollapsed  *ui.Signal[bool]
@@ -88,7 +89,8 @@ type App struct {
 
 	// OnLocaleChanged notifies the desktop host (e.g. main.go menu bar) when
 	// the active UI locale changes from anywhere in the UI.
-	OnLocaleChanged func(locale string)
+	OnLocaleChanged     func(locale string)
+	OnRemoteModeChanged func(active bool)
 
 	// Per-provider selectable models (populated with defaults + live `agy models`)
 	// and user's last-picked provider, model, thinking effort, permission mode, and per-repo base branch.
@@ -274,6 +276,7 @@ type App struct {
 func NewApp() *App {
 	repos, threads := seedData()
 	a := &App{
+		hosts:          newHostPicker(),
 		Repos:          repos,
 		Threads:        threads,
 		ActiveThreadID: threads[0].ID,
@@ -363,6 +366,7 @@ func NewApp() *App {
 // ApplyPreferences loads persisted onboarding/language/agent settings into App.
 func (a *App) ApplyPreferences(path string, p config.Preferences) {
 	a.PrefsPath = path
+	a.loadHosts()
 	a.ShowOnboarding = !p.Onboarded
 	a.OnboardingStep = 0
 	a.LocaleOverride = p.Locale
@@ -1379,11 +1383,15 @@ func (a *App) SavePreferences() {
 
 // OpenSettings toggles or opens the Arc-styled Settings page.
 func (a *App) OpenSettings() {
+	if a.remoteWorkspace() != nil {
+		a.SettingsSection = settingsSecRemote
+		a.SettingsSearch = ""
+	}
 	a.ShowOnboarding = false
 	a.closeTransientMenus()
 	a.CommandPalette.Open = false
 	a.ShowSettings = true
-	if len(a.ExternalSync.Sources) == 0 && (a.Win != nil || a.externalSyncDetectFunc != nil) {
+	if a.remoteWorkspace() == nil && len(a.ExternalSync.Sources) == 0 && (a.Win != nil || a.externalSyncDetectFunc != nil) {
 		a.RefreshExternalSyncSources()
 	}
 	a.Sync()
@@ -1391,6 +1399,10 @@ func (a *App) OpenSettings() {
 
 // OpenOnboarding reopens the 2-step setup wizard from step 1.
 func (a *App) OpenOnboarding() {
+	if a.remoteWorkspace() != nil {
+		a.toast(a.t("hosts.unsupported"))
+		return
+	}
 	a.closeTransientMenus()
 	a.CommandPalette.Open = false
 	a.OnboardingStep = 0
@@ -1408,6 +1420,13 @@ func (a *App) DisableLiveTerminal() {
 
 // NewTab opens a blank "New Chat" tab in the currently focused chat pane.
 func (a *App) NewTab() {
+	if a.ShowSettings && a.remoteWorkspace() != nil {
+		return
+	}
+	if r := a.remoteWorkspace(); r != nil {
+		r.selectTab("")
+		return
+	}
 	if a.ShowOnboarding {
 		return
 	}
@@ -1584,7 +1603,7 @@ func (a *App) ToggleSettings() {
 
 // ToggleCommandPalette opens or closes the Cmd+K Command Palette.
 func (a *App) ToggleCommandPalette() {
-	if a.ShowOnboarding {
+	if a.remoteWorkspace() != nil || a.ShowOnboarding {
 		return
 	}
 	if a.CommandPalette.Open {
@@ -1597,6 +1616,13 @@ func (a *App) ToggleCommandPalette() {
 
 // CloseActiveTab closes the active tab in the focused pane when in Workspace mode.
 func (a *App) CloseActiveTab() {
+	if a.ShowSettings && a.remoteWorkspace() != nil {
+		return
+	}
+	if r := a.remoteWorkspace(); r != nil {
+		r.closeTab(r.active)
+		return
+	}
 	if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
 		return
 	}
@@ -1607,7 +1633,7 @@ func (a *App) CloseActiveTab() {
 
 // RenameActiveTab opens the rename modal for the active tab in Workspace mode.
 func (a *App) RenameActiveTab() {
-	if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
+	if a.remoteWorkspace() != nil || a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
 		return
 	}
 	p := a.focusedPane()
@@ -1619,7 +1645,7 @@ func (a *App) RenameActiveTab() {
 
 // ToggleTerminalTray toggles the slide-up terminal tray for the active tab.
 func (a *App) ToggleTerminalTray() {
-	if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
+	if a.remoteWorkspace() != nil || a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
 		return
 	}
 	if tab := a.activeTab(); tab != nil {
@@ -1633,7 +1659,8 @@ func (a *App) ToggleTerminalTray() {
 // lightbox is currently active and should prevent workspace shortcuts (such as
 // Enter-to-approve) from firing behind the overlay.
 func (a *App) hasBlockingOverlayOpen() bool {
-	if a.CommandPalette.Open ||
+	if (a.hosts.open != nil && a.hosts.open.Peek()) ||
+		a.CommandPalette.Open ||
 		a.TabMenu.Open ||
 		a.ModelPicker.Open ||
 		a.SimplePicker.Open ||
@@ -1665,6 +1692,13 @@ func (a *App) hasBlockingOverlayOpen() bool {
 
 // ToggleSidebar toggles the sidebar on the current page (Workspace, Inbox, or Agents).
 func (a *App) ToggleSidebar() {
+	if a.ShowSettings && a.remoteWorkspace() != nil {
+		return
+	}
+	if r := a.remoteWorkspace(); r != nil {
+		r.hidden.Set(!r.hidden.Peek())
+		return
+	}
 	if a.ShowOnboarding {
 		return
 	}
@@ -1691,6 +1725,13 @@ func (a *App) ToggleSidebar() {
 
 // ToggleDiffPanel returns to the workspace and toggles the changes inspector.
 func (a *App) ToggleDiffPanel() {
+	if a.ShowSettings && a.remoteWorkspace() != nil {
+		return
+	}
+	if r := a.remoteWorkspace(); r != nil {
+		r.toggleDiff()
+		return
+	}
 	if a.ShowOnboarding {
 		return
 	}
@@ -1705,6 +1746,13 @@ func (a *App) ToggleDiffPanel() {
 
 // ToggleSplit toggles side-by-side 2-pane chat mode.
 func (a *App) ToggleSplit() {
+	if a.ShowSettings && a.remoteWorkspace() != nil {
+		return
+	}
+	if r := a.remoteWorkspace(); r != nil {
+		r.toggleSplit()
+		return
+	}
 	if a.ShowOnboarding {
 		return
 	}
@@ -2079,28 +2127,8 @@ func (a *App) View() {
 
 	// Global desktop shortcuts live on the root retained view and check active
 	// screen state inside each handler so shortcuts never duplicate or leak.
-	ui.Shortcut(ui.Cmd, ui.KeyK, func() {
-		if a.ShowOnboarding {
-			return
-		}
-		if a.CommandPalette.Open {
-			a.closeCommandPalette()
-		} else {
-			a.OpenCommandPalette()
-		}
-		a.markOverlays()
-	})
-	ui.Shortcut(ui.Cmd, ui.KeyComma, func() {
-		if a.ShowOnboarding {
-			return
-		}
-		if a.ShowSettings {
-			a.closeSettings()
-		} else {
-			a.OpenSettings()
-		}
-		a.markScreen()
-	})
+	ui.Shortcut(ui.Cmd, ui.KeyK, a.ToggleCommandPalette)
+	ui.Shortcut(ui.Cmd, ui.KeyComma, a.ToggleSettings)
 	// Global font-size shortcuts work across main workspace and Settings, except
 	// while the image lightbox owns zoom gestures.
 	zoomIn := func() {
@@ -2124,6 +2152,13 @@ func (a *App) View() {
 		a.ResetFontSize()
 	})
 	ui.Shortcut(0, ui.KeyEscape, func() {
+		if a.remoteWorkspace() != nil && !a.ShowSettings {
+			if a.LangPicker.Open {
+				a.LangPicker.Open = false
+				a.markOverlays()
+			}
+			return
+		}
 		if a.ShowOnboarding {
 			return
 		}
@@ -2200,39 +2235,29 @@ func (a *App) View() {
 		a.ToggleSidebar()
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyD, func() {
-		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
+		if a.ShowOnboarding || a.ShowSettings || (a.activePage != "" && a.remoteWorkspace() == nil) {
 			return
 		}
 		a.ToggleDiffPanel()
 	})
 	openNewTab := func() {
-		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
+		if a.ShowOnboarding || a.ShowSettings || (a.activePage != "" && a.remoteWorkspace() == nil) {
 			return
 		}
-		a.openBlankTab(a.focusedPane())
-		a.markTabs()
+		a.NewTab()
 	}
 	ui.Shortcut(ui.Cmd, ui.KeyT, openNewTab)
 	ui.Shortcut(ui.Cmd, ui.KeyN, openNewTab)
-	ui.Shortcut(ui.Cmd, ui.KeyW, func() {
-		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
-			return
-		}
-		p := a.focusedPane()
-		a.closeTab(p, p.ActiveTab)
-		a.markPanes()
-	})
-	ui.Shortcut(ui.Cmd, ui.KeyR, func() {
-		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
-			return
-		}
-		p := a.focusedPane()
-		if tab := p.currentTab(); tab != nil {
-			a.startRenameTab(a.lang(), p, tab)
-			a.markOverlays()
-		}
-	})
+	ui.Shortcut(ui.Cmd, ui.KeyW, a.CloseActiveTab)
+	ui.Shortcut(ui.Cmd, ui.KeyR, a.RenameActiveTab)
 	ui.Shortcut(ui.Cmd, ui.KeyBackslash, func() {
+		if a.ShowSettings {
+			return
+		}
+		if r := a.remoteWorkspace(); r != nil {
+			r.toggleSplit()
+			return
+		}
 		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
 			return
 		}
@@ -2240,6 +2265,9 @@ func (a *App) View() {
 		a.markPanes()
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyBracketLeft, func() {
+		if a.remoteWorkspace() != nil {
+			return
+		}
 		if a.ShowOnboarding || a.ShowSettings || !a.canNavBack() {
 			return
 		}
@@ -2247,6 +2275,9 @@ func (a *App) View() {
 		a.Sync()
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyBracketRight, func() {
+		if a.remoteWorkspace() != nil {
+			return
+		}
 		if a.ShowOnboarding || a.ShowSettings || !a.canNavForward() {
 			return
 		}
@@ -2257,6 +2288,15 @@ func (a *App) View() {
 	for i, key := range tabNumKeys {
 		idx := i
 		ui.Shortcut(ui.Cmd, key, func() {
+			if a.ShowSettings {
+				return
+			}
+			if r := a.remoteWorkspace(); r != nil {
+				if len(r.tabs) > 0 {
+					r.selectTab(r.tabs[min(idx, len(r.tabs)-1)])
+				}
+				return
+			}
 			if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
 				return
 			}
@@ -2273,15 +2313,7 @@ func (a *App) View() {
 			}
 		})
 	}
-	ui.Shortcut(ui.Ctrl, ui.KeyBackquote, func() {
-		if a.ShowOnboarding || a.ShowSettings || a.activePage != "" {
-			return
-		}
-		if tab := a.activeTab(); tab != nil {
-			a.toggleTerminalTrayForTab(tab)
-			a.markChat()
-		}
-	})
+	ui.Shortcut(ui.Ctrl, ui.KeyBackquote, a.ToggleTerminalTray)
 
 	root := ui.Box().Style(
 		style.Width(style.Fill),
@@ -2293,22 +2325,27 @@ func (a *App) View() {
 	)
 	a.rootEl = root
 
-	screenMode := func() string {
+	type screen struct {
+		remote               *remoteWorkspace
+		onboarding           bool
+		locale, windowLocale string
+	}
+	screenMode := func() screen {
 		loc := a.sig.locale.Get()
 		// Read c.Locale() so window locale changes (e.g. Tester.SetLocale) re-render localized text.
 		winLoc := c.Locale()
 		if trimmed := strings.TrimSpace(winLoc); trimmed != "" {
 			a.lastLocale = i18n.Normalize(trimmed)
 		}
-		if a.sig.showOnboarding.Get() {
-			return "onboarding:" + loc + ":" + winLoc
-		}
-		return "workspace:" + loc + ":" + winLoc
+		return screen{a.hosts.current.Get(), a.sig.showOnboarding.Get(), loc, winLoc}
 	}
 
 	pageKey := func() string {
 		if a.sig.showSettings.Get() {
 			return "settings"
+		}
+		if a.hosts.current.Get() != nil {
+			return "remote"
 		}
 		return a.sig.activePage.Get()
 	}
@@ -2320,9 +2357,9 @@ func (a *App) View() {
 	root.Children(func() {
 		ui.DynamicOn(fontKey, func(_ string) {
 			activePal := a.resolvePalette()
-			ui.DynamicOn(screenMode, func(mode string) {
+			ui.DynamicOn(screenMode, func(mode screen) {
 				switch {
-				case strings.HasPrefix(mode, "onboarding:"):
+				case mode.onboarding:
 					a.renderOnboarding(activePal)
 				default:
 					ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
@@ -2330,6 +2367,11 @@ func (a *App) View() {
 						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
 							ui.DynamicOn(pageKey, func(page string) {
 								switch page {
+								case "remote":
+									if mode.remote != nil {
+										mode.remote.render(activePal)
+									}
+									return
 								case "settings":
 									a.renderSettingsPage(activePal)
 									return
@@ -2367,6 +2409,7 @@ func (a *App) View() {
 			a.renderUpdateModal(activePal)
 			a.renderImageLightbox(activePal)
 			a.renderCommandPalette(activePal)
+			a.renderHosts(activePal)
 		})
 		a.renderToastViewport(pal)
 	})
