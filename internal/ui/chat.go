@@ -920,7 +920,7 @@ func (a *App) renderThreadSubheader(pal components.Palette, pane *ChatPane, tab 
 							tab.sessionLinkOpen.Set(false)
 						}
 						a.refreshThreadDiffsAsync(t, nil, false)
-						a.syncThreadFromTUIAsync(t)
+						a.syncThreadFromTUIAsync(t, true)
 					}
 					a.Sync()
 				})
