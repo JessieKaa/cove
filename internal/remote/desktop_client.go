@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"cove/internal/agent"
+	"cove/internal/config"
 )
 
 var (
@@ -38,10 +39,15 @@ type DesktopClient struct {
 	launchMu sync.Mutex
 }
 
+const coreSocketName = "core.sock"
+
 // NewDesktopClient uses a private Unix socket separate from mobile sync.
 func NewDesktopClient(prefsPath, executable string) *DesktopClient {
 	root := filepath.Join(filepath.Dir(prefsPath), "background")
-	socket := filepath.Join(root, "cove.sock")
+	return desktopClientAt(root, executable, filepath.Join(root, coreSocketName))
+}
+
+func desktopClientAt(root, executable, socket string) *DesktopClient {
 	dialer := &net.Dialer{Timeout: time.Second}
 	return &DesktopClient{
 		root: root, executable: executable,
@@ -91,11 +97,28 @@ func (c *DesktopClient) Start(ctx context.Context, id string, req DesktopRunRequ
 // Watch resumes the same stream at the next event after a broken connection.
 // Its cancellation only stops the reader. Action is the sole way to stop a run.
 func (c *DesktopClient) Watch(ctx context.Context, id string, emit func(DesktopEvent)) error {
+	// Provider approval IDs can restart at one in every process. Both
+	// workspace readers need the same unique key, including on replay.
+	return c.watch(ctx, id, func(ev DesktopEvent) {
+		if ev.Agent != nil && ev.Agent.ApprovalID != "" {
+			ev.Agent.ApprovalID = id + "-" + ev.Agent.ApprovalID
+		}
+		if ev.ApprovalID != "" {
+			ev.ApprovalID = id + "-" + ev.ApprovalID
+		}
+		emit(ev)
+	}, c.ensure)
+}
+
+func (c *DesktopClient) watch(ctx context.Context, id string, emit func(DesktopEvent), ensure func(context.Context) error) error {
 	var offset int64
 	for ctx.Err() == nil {
 		ensureCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		err := c.ensure(ensureCtx)
+		err := ensure(ensureCtx)
 		cancel()
+		if errors.Is(err, ErrDesktopRunMissing) {
+			return err
+		}
 		if err == nil {
 			response, err := c.request(ctx, http.MethodGet, "/runs/"+id+"/events?after="+strconv.FormatInt(offset, 10), nil)
 			if err == nil && response.StatusCode == http.StatusOK {
@@ -127,6 +150,19 @@ func (c *DesktopClient) Watch(ctx context.Context, id string, emit func(DesktopE
 }
 
 func (c *DesktopClient) Action(ctx context.Context, id string, action DesktopAction) error {
+	if action.ApprovalID != "" {
+		providerID, ok := strings.CutPrefix(action.ApprovalID, id+"-")
+		if !ok || providerID == "" {
+			return ErrDesktopActionUnavailable
+		}
+		action.ApprovalID = providerID
+	}
+	return c.sendAction(ctx, id, action)
+}
+
+// The private wire and journals retain the original provider ID so that
+// actions can also be forwarded unchanged to a v0.30 helper.
+func (c *DesktopClient) sendAction(ctx context.Context, id string, action DesktopAction) error {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	response, err := c.request(ctx, http.MethodPost, "/runs/"+id+"/action", action)
@@ -163,6 +199,10 @@ func (c *DesktopClient) request(ctx context.Context, method, path string, body a
 	req, err := http.NewRequestWithContext(ctx, method, "http://cove-background"+path, reader)
 	if err != nil {
 		return nil, err
+	}
+	if path == "/workspace" {
+		req.Header.Set("Connection", "Upgrade")
+		req.Header.Set("Upgrade", "cove-workspace")
 	}
 	response, err := c.http.Do(req)
 	if err == nil && response.Header.Get(desktopProtocolHeader) != desktopProtocolVersion {
@@ -216,4 +256,32 @@ func (c *DesktopClient) ensure(ctx context.Context) error {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+}
+
+// runJournal uses the same private protocol as a desktop reader.
+type runJournal struct{ *DesktopClient }
+
+func (j runJournal) Submit(ctx context.Context, id string, req agent.RunRequest) error {
+	err := j.Start(ctx, id, DesktopRunRequest{RunRequest: req})
+	if errors.Is(err, ErrDesktopStartUnknown) {
+		return nil
+	}
+	return err
+}
+
+func (j runJournal) ReadRun(ctx context.Context, threadID string, pending *config.SavedAgentRun, emit func(DesktopEvent)) error {
+	err := j.Watch(ctx, pending.ID, emit)
+	if !errors.Is(err, ErrDesktopRunMissing) || ctx.Err() != nil {
+		return err
+	}
+	// The UI can quit after saving the prompt but before dispatch. PUT is
+	// idempotent for this ID even if the original submission arrives late.
+	var req agent.RunRequest
+	if json.Unmarshal(pending.Request, &req) != nil || req.ThreadID != threadID {
+		return err
+	}
+	if err := j.Submit(ctx, pending.ID, req); err != nil {
+		return err
+	}
+	return j.Watch(ctx, pending.ID, emit)
 }

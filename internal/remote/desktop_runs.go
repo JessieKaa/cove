@@ -14,58 +14,23 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"cove/internal/agent"
+	"cove/internal/core"
 )
 
 const desktopProtocolHeader = "X-Cove-Desktop-Protocol"
 const desktopProtocolVersion = "1"
 
-// DesktopEvent is one frame of a background run's replayable agent stream.
-type DesktopEvent struct {
-	Agent              *agent.Event           `json:"agent,omitempty"`
-	ApprovalID         string                 `json:"approval_id,omitempty"`
-	Decision           agent.ApprovalDecision `json:"decision,omitempty"`
-	QuestionID         string                 `json:"question_id,omitempty"`
-	Answers            []agent.QuestionAnswer `json:"answers,omitempty"`
-	QuestionReply      bool                   `json:"question_reply,omitempty"`
-	StructuredQuestion bool                   `json:"structured_question,omitempty"`
-	Steered            *DesktopSteer          `json:"steered,omitempty"`
-	Baseline           *DesktopDiffBaseline   `json:"baseline,omitempty"`
-}
-
-type DesktopDiffBaseline struct {
-	Head        string
-	ReflogCount int
-	StartedAt   time.Time
-	Snap        map[string]string
-	Valid       bool
-}
+type DesktopEvent = core.JournalEvent
+type DesktopDiffBaseline = core.JournalDiffBaseline
+type DesktopSteer = core.JournalSteer
+type DesktopAction = core.JournalAction
 
 type DesktopRunRequest struct {
 	agent.RunRequest
 	Baseline    *DesktopDiffBaseline `json:"baseline,omitempty"`
 	Environment []string             `json:"environment,omitempty"`
-}
-
-type DesktopSteer struct {
-	ID   string `json:"id"`
-	Text string `json:"text"`
-}
-
-// DesktopAction controls a run owned by the desktop's local serve process.
-type DesktopAction struct {
-	StopTask   string                 `json:"stop_task,omitempty"`
-	ApprovalID string                 `json:"approval_id,omitempty"`
-	Decision   agent.ApprovalDecision `json:"decision,omitempty"`
-	QuestionID string                 `json:"question_id,omitempty"`
-	Answers    []agent.QuestionAnswer `json:"answers,omitempty"`
-	Answer     string                 `json:"answer,omitempty"`
-	Cancel     bool                   `json:"cancel,omitempty"`
-	Prompt     string                 `json:"prompt,omitempty"`
-	Images     []string               `json:"images,omitempty"`
-	Steer      *DesktopSteer          `json:"steer,omitempty"`
 }
 
 type desktopRuns struct {
@@ -79,7 +44,6 @@ type desktopRuns struct {
 	hookTokens  map[string]string
 	hookThreads map[string]string
 	closed      bool
-	lastActive  time.Time
 	wg          sync.WaitGroup
 }
 
@@ -89,9 +53,11 @@ type desktopQuestionRequest struct {
 }
 
 type desktopRun struct {
-	file   *os.File
-	cancel context.CancelFunc
-	ready  chan struct{}
+	legacy    *DesktopClient
+	available int64
+	file      *os.File
+	cancel    context.CancelFunc
+	ready     chan struct{}
 
 	steerMu     sync.Mutex
 	mu          sync.Mutex
@@ -108,7 +74,6 @@ type desktopRun struct {
 func newDesktopRuns(root string, runner agent.Runner) *desktopRuns {
 	s := &desktopRuns{
 		root:        root,
-		lastActive:  time.Now(),
 		runner:      runner,
 		mux:         http.NewServeMux(),
 		active:      make(map[string]*desktopRun),
@@ -117,6 +82,13 @@ func newDesktopRuns(root string, runner agent.Runner) *desktopRuns {
 		hookThreads: make(map[string]string),
 	}
 	s.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		s.mu.Lock()
+		closed := s.closed
+		s.mu.Unlock()
+		if closed {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 	s.mux.HandleFunc("PUT /runs/{id}", s.start)
@@ -146,31 +118,6 @@ func (s *desktopRuns) close() {
 		_ = s.hooks.Close()
 	}
 	s.wg.Wait()
-}
-
-func (s *desktopRuns) retireWhenIdle(ctx context.Context, stop context.CancelFunc) {
-	const idleTimeout = 2 * time.Minute
-	ticker := time.NewTicker(idleTimeout)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			s.mu.Lock()
-			// Keep a busy service through UI restarts and upgrades. When idle,
-			// launchd can use the current app binary for the next command.
-			idle := len(s.active) == 0 && time.Since(s.lastActive) >= idleTimeout
-			if idle {
-				s.closed = true
-			}
-			s.mu.Unlock()
-			if idle {
-				stop()
-				return
-			}
-		}
-	}
 }
 
 func (s *desktopRuns) runPath(id string) string {
@@ -301,7 +248,6 @@ func (s *desktopRuns) execute(ctx context.Context, id string, req agent.RunReque
 	// Free the thread before the client sees completion and dispatches a follow-up.
 	delete(s.threads, req.ThreadID)
 	delete(s.active, id)
-	s.lastActive = time.Now()
 	if ctx.Err() != nil && last.Outcome == agent.TurnInterrupted {
 		last.Outcome = agent.TurnCancelled
 	}
@@ -400,6 +346,17 @@ func (s *desktopRuns) events(w http.ResponseWriter, r *http.Request) {
 			changed = run.changed
 			active = !run.finished && run.writeErr == nil
 		}
+		// The legacy writer does not share run.mu. Only read frames its
+		// event stream has confirmed are complete.
+		if active && run.legacy != nil && sequence >= run.available {
+			run.mu.Unlock()
+			select {
+			case <-changed:
+				continue
+			case <-r.Context().Done():
+				return
+			}
+		}
 		line, err := reader.ReadBytes('\n')
 		if run != nil {
 			run.mu.Unlock()
@@ -443,6 +400,20 @@ func (s *desktopRuns) action(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	if run == nil {
 		http.NotFound(w, r)
+		return
+	}
+	if run.legacy != nil {
+		err := run.legacy.sendAction(r.Context(), r.PathValue("id"), action)
+		switch {
+		case errors.Is(err, ErrDesktopActionUnavailable):
+			http.Error(w, err.Error(), http.StatusConflict)
+		case errors.Is(err, ErrDesktopRunMissing):
+			http.NotFound(w, r)
+		case err != nil:
+			http.Error(w, err.Error(), http.StatusBadGateway)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
 		return
 	}
 	if action.Cancel {
@@ -580,7 +551,9 @@ func (s *desktopRuns) closeThread(w http.ResponseWriter, r *http.Request) {
 	delete(s.hookThreads, s.hookTokens[id])
 	delete(s.hookTokens, id)
 	s.mu.Unlock()
-	if run != nil {
+	if run != nil && run.legacy != nil {
+		run.legacy.CloseThread(id)
+	} else if run != nil {
 		run.cancel()
 	}
 	if closer, ok := s.runner.(interface{ CloseThread(string) }); ok {
