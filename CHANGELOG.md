@@ -4,6 +4,20 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.31.0 (2026-12-14)
+
+Changes since `v0.30.0`.
+
+- feat(sync): add one-way read-only pull from Orca and T3 Code (#199)
+- feat(core): share a resident cove serve process across desktop and headless sessions (#195)
+- fix(agent,ui): harden TUI history sync concurrency, performance, and deduplication (#198)
+- fix(desktop): resolve batch diff drain deadlock, sidebar avatar staleness, quickSig gaps, and UI polish (#197)
+- docs(readme): refresh the banner for the new desktop layout (#196)
+- fix(ui): resolve desktop layout, overlay, shortcut, design-system, and i18n issues (#191)
+- feat(ui,agent): sync TUI conversation history back into Chat view (#194)
+- perf(desktop): eliminate UI-thread I/O stalls, subprocess storms, and cache leaks (#189)
+- perf(desktop): optimize streaming hot paths, signal fanout, and list virtualization (#190)
+
 ## v0.30.0 (2026-12-14)
 
 Changes since `v0.29.3`.
