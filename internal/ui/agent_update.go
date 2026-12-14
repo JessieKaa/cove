@@ -682,6 +682,7 @@ func (a *App) InstallAgent(prov Provider) {
 				a.EnabledAgents = make(map[Provider]bool)
 			}
 			a.EnabledAgents[prov] = true
+			a.offerHistory(prov)
 			a.savePreferences()
 
 			cur := a.agentUpdateEntry(prov)

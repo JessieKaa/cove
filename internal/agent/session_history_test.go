@@ -211,8 +211,8 @@ func TestLoadSessionTranscriptAntigravity(t *testing.T) {
 	}
 	compact := strings.Join([]string{
 		`{"step_index":0,"type":"USER_INPUT","source":"USER_EXPLICIT","content":"Inspect README"}`,
-		`{"step_index":1,"type":"PLANNER_RESPONSE","source":"MODEL","thinking":"short...","truncated_fields":["thinking"],"tool_calls":[{"name":"read_file","args":{"Path":"README.md"}}]}`,
-		`{"step_index":2,"type":"PLANNER_RESPONSE","source":"MODEL","content":"trunc...","truncated_fields":["content"]}`,
+		`{"step_index":1,"type":"PLANNER_RESPONSE","source":"MODEL","input_tokens":5,"output_tokens":2,"thinking":"short...","truncated_fields":["thinking"],"tool_calls":[{"name":"read_file","args":{"Path":"README.md"}}]}`,
+		`{"step_index":2,"type":"PLANNER_RESPONSE","source":"MODEL","input_tokens":8,"output_tokens":3,"cache_read_tokens":4,"content":"trunc...","truncated_fields":["content"]}`,
 	}, "\n") + "\n"
 	full := strings.Join([]string{
 		`{"step_index":1,"type":"PLANNER_RESPONSE","thinking":"Full reasoning trace from transcript_full."}`,
@@ -240,6 +240,9 @@ func TestLoadSessionTranscriptAntigravity(t *testing.T) {
 	}
 	if tr.Turns[1].Text != "README describes the project structure in detail." {
 		t.Fatalf("turn 1 text = %q", tr.Turns[1].Text)
+	}
+	if u := tr.Turns[1].Usage; u == nil || u.InputTokens != 13 || u.OutputTokens != 5 || u.CachedTokens != 4 || u.TotalTokens != 18 {
+		t.Fatalf("turn usage = %+v", u)
 	}
 	if len(tr.Turns[1].Thinking) != 1 || tr.Turns[1].Thinking[0] != "Full reasoning trace from transcript_full." {
 		t.Fatalf("turn 1 thinking = %+v", tr.Turns[1].Thinking)
@@ -338,6 +341,10 @@ func TestLoadSessionTranscriptAntigravityDiscovery(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("LoadSessionTranscript agy discovery: %v", err)
+	}
+	sessions, err := ListLocalSessions(t.Context(), ProviderAntigravity)
+	if err != nil || len(sessions) != 1 || sessions[0].ID != targetID || sessions[0].Dir != worktree {
+		t.Fatalf("session metadata %#v, %v", sessions, err)
 	}
 	if tr.SessionID != targetID {
 		t.Fatalf("discovered SessionID = %q, want %q", tr.SessionID, targetID)
