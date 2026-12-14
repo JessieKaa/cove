@@ -4,6 +4,16 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.31.1 (2026-12-14)
+
+Changes since `v0.31.0`.
+
+- fix(ui): increase top padding on settings content view (#205)
+- fix(remote): close stopRequested before flushing /stop response (#204)
+- fix(agent,ui): persist and recover TUI sessions across updates and restarts (#202)
+- fix(ui): make left sidebar resizable across all navigation pages (#201)
+- fix(ui): place navigation rail tooltips to the right of the rail (#200)
+
 ## v0.31.0 (2026-12-14)
 
 Changes since `v0.30.0`.
