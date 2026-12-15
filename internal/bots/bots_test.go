@@ -1053,3 +1053,12 @@ func TestBuiltInTemplatesCatalogIntegrity(t *testing.T) {
 		t.Fatalf("expected travel-planner SOUL.md applied, got %q", b.Soul)
 	}
 }
+
+func TestRepoPathGrantDoesNotAuthorizeSibling(t *testing.T) {
+	first := filepath.Join(t.TempDir(), "one", "sample")
+	second := filepath.Join(t.TempDir(), "two", "sample")
+	b := &Bot{AllowedRepos: []string{second}}
+	if CheckRepoAllowed(b, first) == nil || CheckRepoAllowed(b, "sample") == nil || CheckRepoAllowed(b, second) != nil {
+		t.Fatal("a path grant must only authorize that exact repository")
+	}
+}
