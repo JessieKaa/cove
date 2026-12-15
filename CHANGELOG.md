@@ -4,6 +4,13 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.33.0 (2026-12-15)
+
+Changes since `v0.32.0`.
+
+- feat(remote,bots): manage and chat with remote cove-serve bots from desktop (#210)
+- feat(bots): add local-first persistent AI bots, automations, connectors, and groups (#209)
+
 ## v0.32.0 (2026-12-14)
 
 Changes since `v0.31.1`.
