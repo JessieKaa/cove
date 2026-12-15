@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	sqlite3 "github.com/ncruces/go-sqlite3"
 )
 
 // LocalSession keeps the exact file discovered during listing. Re-discovering
@@ -23,8 +25,53 @@ type LocalSession struct {
 	named          bool
 }
 
+type LoadedSession struct {
+	Session    LocalSession
+	Transcript SessionTranscript
+}
+
+// LoadLocalSessions reads one picker selection, sharing a single SQLite snapshot
+// across sessions from the same database even when the live database has a large WAL.
+func LoadLocalSessions(ctx context.Context, chosen []LocalSession) []LoadedSession {
+	var loaded []LoadedSession
+	if len(chosen) == 0 {
+		return nil
+	}
+	var db *sqlite3.Conn
+	first := chosen[0]
+	switch first.provider {
+	case ProviderZCode, ProviderHermes, ProviderOpenCode:
+		if !regularSessionFile(first.path) {
+			return nil
+		}
+		conn, cleanup, err := openReadOnlySQLiteSnapshot(ctx, first.path)
+		if err != nil {
+			return nil
+		}
+		defer cleanup()
+		db = conn
+	}
+	for _, s := range chosen {
+		if ctx.Err() != nil {
+			return nil
+		}
+		if s.provider != first.provider || (db != nil && s.path != first.path) {
+			continue
+		}
+		tr, err := s.load(ctx, db)
+		if err == nil && len(tr.Turns) > 0 {
+			loaded = append(loaded, LoadedSession{s, tr})
+		}
+	}
+	return loaded
+}
+
 func (s LocalSession) Load(ctx context.Context) (SessionTranscript, error) {
-	tr, err := s.readTranscript(ctx)
+	return s.load(ctx, nil)
+}
+
+func (s LocalSession) load(ctx context.Context, db *sqlite3.Conn) (SessionTranscript, error) {
+	tr, err := s.readTranscript(ctx, db)
 	if err != nil {
 		return SessionTranscript{}, err
 	}
@@ -42,11 +89,21 @@ func (s LocalSession) Load(ctx context.Context) (SessionTranscript, error) {
 	return tr, nil
 }
 
-func (s LocalSession) readTranscript(ctx context.Context) (SessionTranscript, error) {
+func (s LocalSession) readTranscript(ctx context.Context, db *sqlite3.Conn) (SessionTranscript, error) {
 	if !regularSessionFile(s.path) {
 		return SessionTranscript{}, os.ErrNotExist
 	}
 	switch s.provider {
+	case ProviderZCode, ProviderOpenCode, ProviderHermes:
+		if db != nil {
+			return readDatabaseTranscript(db, s.provider, s.ID)
+		}
+		db, closeDB, err := openReadOnlySQLiteSnapshot(ctx, s.path)
+		if err != nil {
+			return SessionTranscript{}, err
+		}
+		defer closeDB()
+		return readDatabaseTranscript(db, s.provider, s.ID)
 	case ProviderClaude:
 		return readClaudeTranscript(ctx, s.path, s.ID)
 	case ProviderCodex:
@@ -66,7 +123,7 @@ func regularSessionFile(path string) bool {
 
 func SupportsLocalSessions(p Provider) bool {
 	switch p {
-	case ProviderClaude, ProviderCodex, ProviderPi, ProviderAntigravity:
+	case ProviderClaude, ProviderCodex, ProviderPi, ProviderAntigravity, ProviderZCode, ProviderOpenCode, ProviderHermes:
 		return true
 	}
 	return false
@@ -78,6 +135,8 @@ func ListLocalSessions(ctx context.Context, p Provider) ([]LocalSession, error) 
 	var roots []string
 	titles := map[string]string{}
 	switch p {
+	case ProviderZCode, ProviderOpenCode, ProviderHermes:
+		return listDatabaseSessions(ctx, p)
 	case ProviderClaude:
 		if root := claudeConfigRoot(); root != "" {
 			roots = []string{filepath.Join(root, "projects")}
