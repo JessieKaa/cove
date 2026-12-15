@@ -114,19 +114,26 @@ type botsUIState struct {
 	createGroupMode    int // 0 @mention, 1 coordinator
 
 	// Modals.
-	createOpen        *ui.Signal[bool]
-	createTplID       string
-	createAvatar      string
-	createAvatarPick  bool
-	createName        *ui.Signal[string]
-	createPurpose     *ui.Signal[string]
-	createHostIdx     int
-	createProv        Provider
-	createModel       string
-	createEffort      string
-	createServiceTier string
-	createPermIdx     int
-	createLinkedRepos map[string]bool
+	createOpen         *ui.Signal[bool]
+	createTplID        string
+	createAvatar       string
+	createAvatarPick   bool
+	createAvatarAnchor ui.Rect
+	createName         *ui.Signal[string]
+	createPurpose      *ui.Signal[string]
+	createHostIdx      int
+	createHostPick     bool
+	createHostAnchor   ui.Rect
+	createHostURL      string
+	createProv         Provider
+	createModel        string
+	createEffort       string
+	createServiceTier  string
+	createPermIdx      int
+	createLinkedRepos  map[string]bool
+	createRepoPick     bool
+	createRepoAnchor   ui.Rect
+	createRepoQuery    *ui.Signal[string]
 
 	templatesOpen *ui.Signal[bool]
 	tplSearch     *ui.Signal[string]
@@ -163,7 +170,9 @@ type botsUIState struct {
 
 	simOpen    *ui.Signal[bool]
 	simChanIdx int // 0 Feishu, 1 Telegram, 2 Webhook, 3 Slack
-	simSendIdx int // 0 Owner, 1 Member, 2 Stranger (blocked)
+	simSendIdx int // 0 Owner, 1 Stranger (blocked)
+	simChanSig *ui.Signal[int]
+	simSendSig *ui.Signal[int]
 	simText    *ui.Signal[string]
 
 	deleteOpen *ui.Signal[bool]
@@ -233,6 +242,7 @@ func (a *App) ensureBotsState() *botsUIState {
 			createName:            ui.NewSignal(""),
 			createPurpose:         ui.NewSignal(""),
 			createLinkedRepos:     map[string]bool{},
+			createRepoQuery:       ui.NewSignal(""),
 			templatesOpen:         ui.NewSignal(false),
 			tplSearch:             ui.NewSignal(""),
 			tplCategory:           "",
@@ -252,6 +262,8 @@ func (a *App) ensureBotsState() *botsUIState {
 			importDir:             ui.NewSignal(bots.DefaultOrcaBotsDir()),
 			moveWtOpen:            ui.NewSignal(false),
 			simOpen:               ui.NewSignal(false),
+			simChanSig:            ui.NewSignal(0),
+			simSendSig:            ui.NewSignal(0),
 			simText:               ui.NewSignal("@scout Webhook empty body returns 500; reproduce in an isolated worktree and add a unit test."),
 			deleteOpen:            ui.NewSignal(false),
 			autoOpen:              ui.NewSignal(false),
