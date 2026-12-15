@@ -4,6 +4,15 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.37.0 (2026-12-15)
+
+Changes since `v0.36.0`.
+
+- feat(bots): preview, search and edit long-term memories (#233)
+- fix(bots): use a maximize icon for the editor expand button (#232)
+- feat(settings): add an option to prevent sleep during agent tasks (#231)
+- fix(bots): make the right inspector resizable (#230)
+
 ## v0.36.0 (2026-12-15)
 
 Changes since `v0.35.0`.
