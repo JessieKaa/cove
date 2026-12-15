@@ -4,6 +4,19 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.34.0 (2026-12-15)
+
+Changes since `v0.33.0`.
+
+- feat(sidebar): pin projects to the top of the Projects section (#218)
+- feat(desktop): import history from agent profiles and support OpenCode, Hermes and ZCode (#214)
+- fix(bots): distinguish linked repositories with the same name (#216)
+- fix(ui): standardize desktop action icons with Lucide (#217)
+- feat(bots): expand template library with 16 mainstream everyday, writing, learning, and life templates (#213)
+- fix(bots): scope project selection to the chosen host (#215)
+- fix(bots): clear project grants when opening a new remote bot form (#212)
+- fix(bots): add interactive project picker and folder browser for linking repositories (#211)
+
 ## v0.33.0 (2026-12-15)
 
 Changes since `v0.32.0`.
