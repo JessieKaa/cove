@@ -4,6 +4,15 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.35.0 (2026-12-15)
+
+Changes since `v0.34.0`.
+
+- fix(sidebar): remove empty missing worktrees on refresh (#222)
+- feat(bots): support local CLI mode for CLI-capable app connectors (#221)
+- feat(bots): show direct configuration URLs on connector setup pages (#220)
+- fix(git): skip prunable worktrees during workspace discovery (#219)
+
 ## v0.34.0 (2026-12-15)
 
 Changes since `v0.33.0`.
