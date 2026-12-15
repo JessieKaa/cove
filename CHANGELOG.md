@@ -4,6 +4,18 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.36.0 (2026-12-15)
+
+Changes since `v0.35.0`.
+
+- feat(bots): add long-term goals with adaptive research plans (#229)
+- fix(bots): send Composio MCP API keys via x-api-key header and connect.composio.dev/mcp (#228)
+- feat(bots): add Neon/Netlify CLI aliases and Atlassian acli local CLI support (#226)
+- feat(bots): add Datadog regional MCP endpoint presets (US1/US3/US5/EU1/AP1) (#225)
+- feat(bots): add Cloudflare official multi-MCP server presets (#224)
+- feat(bots): expand desktop editors and preserve multiline memories (#227)
+- feat(bots): support Google multi-MCP endpoints, multi-CLI selection, and fix signed-out CLI probe (#223)
+
 ## v0.35.0 (2026-12-15)
 
 Changes since `v0.34.0`.
