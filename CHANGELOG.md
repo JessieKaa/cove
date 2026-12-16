@@ -4,6 +4,20 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.38.1 (2026-12-16)
+
+Changes since `v0.38.0`.
+
+- fix(agent): harden agent event lifecycle, bot streams, and cancellation hygiene (#253)
+- fix(ui): scope Markdown render context and Bot attachment lightbox/thumbnails (#256)
+- fix(bots): surface connector, scheduler, MCP errors and add remote auth recovery (#254)
+- fix(agent): harden ACP provider mode resolution, TUI guards, and remote sync (#247)
+- fix(bots): fix group approvals, provider auto-allow, card metadata, and hook deadlocks (#252)
+- fix(ui): isolate remote bots markdown, worklog toggle, and workspace shortcuts (#255)
+- fix(bots): bridge desktop-attached resident repos, approvals, and workspace sync (#248)
+- fix(agent): harden ACP reasoning effort validation and read-only mode safety (#246)
+- fix(bots): forward resident launchd env and lock secrets, shim, and scheduler lease (#245)
+
 ## v0.38.0 (2026-12-16)
 
 Changes since `v0.37.0`.
