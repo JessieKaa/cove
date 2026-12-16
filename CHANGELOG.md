@@ -4,6 +4,15 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.39.0 (2026-12-16)
+
+Changes since `v0.38.1`.
+
+- fix(extsync): filter Orca folders and skip broad repository scans (#257)
+- fix(ui): label detached worktrees and persist custom names (#259)
+- fix(ui): preserve project names across repository scans (#258)
+- fix(updater): wait for the resident service before replacing Cove on macOS (#260)
+
 ## v0.38.1 (2026-12-16)
 
 Changes since `v0.38.0`.
