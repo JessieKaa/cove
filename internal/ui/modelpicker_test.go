@@ -815,3 +815,14 @@ func TestOpenCodeSessionModes(t *testing.T) {
 		t.Fatal("mode leaked into another workspace")
 	}
 }
+
+func TestOpenCodeMissingPlanLabel(t *testing.T) {
+	app, _ := newHeadlessApp(false, "en")
+	defer app.Close()
+	dir := t.TempDir()
+	catalog := app.workspaceCatalog(modelCatalogKey{ProviderOpenCode, dir}, agent.CLIStatus{})
+	catalog.modes = []agent.PermissionOption{{ID: "build", Label: "Writable", Current: true}}
+	if label, _ := app.composerMode(ProviderOpenCode, agent.ModePlan, dir, "build"); label != app.t("perm.opencode.plan") {
+		t.Errorf("read-only selection shown as %q", label)
+	}
+}

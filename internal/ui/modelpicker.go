@@ -514,7 +514,7 @@ func (c *modelCatalog) openCodeChoice(mode, sessionMode agent.PermissionMode) (a
 		if string(opt.ID) == id {
 			return opt, allow
 		}
-		if opt.ID == sessionMode || (sessionMode == "" && opt.Current) {
+		if id != "plan" && (opt.ID == sessionMode || (sessionMode == "" && opt.Current)) {
 			choice = opt
 		}
 	}
@@ -531,6 +531,9 @@ func (a *App) composerMode(prov Provider, mode agent.PermissionMode, workDir str
 	if catalog := a.openCodeCatalog(workDir); catalog != nil && len(catalog.modes) > 0 {
 		choice, _ := catalog.openCodeChoice(mode, sessionMode)
 		label = choice.Label
+		if choice.ID == agent.ModePlan && label == "plan" {
+			label = a.t("perm.opencode.plan")
+		}
 	} else if id == "plan" || id == "build" {
 		label = a.permissionModeLabel(prov, agent.PermissionMode(id))
 	}

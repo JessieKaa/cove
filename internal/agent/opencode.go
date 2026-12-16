@@ -132,12 +132,14 @@ func startOpenCodeACPWithArgsAndPool(
 	req RunRequest,
 	onEvent func(Event),
 ) (*RunHandle, error) {
+	mode := openCodeACPModeID(req)
 	return startACPWithPool(ctx, pool, binPath, acpConfig{
 		Label:        "opencode acp",
 		ProviderName: "OpenCode",
 		Args:         args,
 		ExtraEnv:     buildOpenCodeACPEnv(req),
-		ModeID:       openCodeACPModeID(req),
+		ModeID:       mode,
+		ModePerTurn:  mode == "plan",
 		ResolveMode: func(session acpSessionResult, desired string) string {
 			modes := session.openCodeModes()
 			if len(modes) == 0 {
@@ -148,7 +150,7 @@ func startOpenCodeACPWithArgsAndPool(
 					return desired
 				}
 			}
-			if onEvent != nil {
+			if desired != "plan" && onEvent != nil {
 				onEvent(Event{Kind: EventLog, Text: fmt.Sprintf("opencode acp: mode %q unavailable, keeping current session mode", desired)})
 			}
 			return ""

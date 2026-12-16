@@ -573,3 +573,42 @@ func TestOpenCodeLegacyModes(t *testing.T) {
 		t.Fatalf("config modes=%+v", got)
 	}
 }
+
+func TestOpenCodePlanRequiresReadOnlyMode(t *testing.T) {
+	t.Setenv("COVE_TEST_ACP_HELPER", "1")
+	t.Setenv("COVE_TEST_ACP_SCENARIO", "opencode_modes")
+	pool := newACPSessionPool()
+	defer pool.CloseAll()
+	for _, thread := range []string{"", "mock"} {
+		events := make(chan Event, 32)
+		req := RunRequest{Provider: ProviderOpenCode, WorktreePath: t.TempDir(), Prompt: "Inspect sample", Mode: ModeOpenCodePlan, ThreadID: thread}
+		h, err := startOpenCodeACPWithArgsAndPool(t.Context(), pool, os.Args[0], []string{"-test.run=^TestHelperACPServer$"}, req, func(e Event) { events <- e })
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-h.Done()
+		close(events)
+		var failure string
+		for e := range events {
+			if e.Kind == EventText {
+				t.Errorf("prompt sent under %q", e.Text)
+			}
+			if e.Kind == EventError {
+				failure = e.Err
+			}
+		}
+		if !strings.Contains(failure, "plan") {
+			t.Errorf("expected plan error, got %q", failure)
+		}
+	}
+}
+
+func TestOpenCodePlanRejectsChangedMode(t *testing.T) {
+	session := acpSessionResult{ConfigOptions: []acpConfigOptionEntry{{ID: "mode", Category: "mode"}}}
+	call := func(context.Context, string, any) (acpMessage, error) {
+		return acpMessage{Result: json.RawMessage(`{"configOptions":[{"id":"mode","category":"mode","currentValue":"build"}]}`)}, nil
+	}
+	if err := configureACPSession(t.Context(), call, &session, "opencode", "plan", RunRequest{Provider: ProviderOpenCode, Mode: ModePlan}); err == nil {
+		t.Fatal("accepted a writable mode for plan")
+	}
+}

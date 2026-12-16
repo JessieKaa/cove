@@ -1400,6 +1400,11 @@ func startACPSession(ctx context.Context, callRPC func(context.Context, string, 
 }
 
 func configureACPSession(ctx context.Context, callRPC func(context.Context, string, any) (acpMessage, error), sessRes *acpSessionResult, label, mode string, req RunRequest) error {
+	// A missing read-only mode must never inherit a writable session default.
+	requirePlan := req.Provider == ProviderOpenCode && openCodeACPModeID(req) == "plan"
+	if requirePlan && mode == "" {
+		return fmt.Errorf("%s: read-only plan mode unavailable", label)
+	}
 	sid := sessRes.SessionID
 	callSetup := func(method string, params map[string]any) error {
 		return callACPSetup(ctx, callRPC, method, params, nil)
@@ -1561,6 +1566,10 @@ func configureACPSession(ctx context.Context, callRPC func(context.Context, stri
 				}
 			}
 		}
+	}
+	// Changing the model can also change the session's active mode.
+	if requirePlan && sessRes.reportedMode != ModePlan {
+		return fmt.Errorf("%s: expected read-only plan mode, got %q", label, sessRes.reportedMode)
 	}
 	return nil
 }
