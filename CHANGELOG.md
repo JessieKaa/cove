@@ -4,6 +4,17 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.38.0 (2026-12-16)
+
+Changes since `v0.37.0`.
+
+- fix(bots): sync resident channels and authorize imported bot senders (#243)
+- fix(bots): open file links from the correct working directory (#244)
+- fix(agent): preserve workspace modes across resumed and remote sessions (#242)
+- fix(bots): support live and asynchronous questions in bot chats (#238)
+- fix(agent): prevent OpenCode plan fallback to writable modes
+- fix(agent): use OpenCode modes advertised over ACP
+
 ## v0.37.0 (2026-12-15)
 
 Changes since `v0.36.0`.
