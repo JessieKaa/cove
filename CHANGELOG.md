@@ -4,6 +4,15 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.42.0 (2026-12-17)
+
+Changes since `v0.41.0`.
+
+- fix(bots): show context reset divider and configurable memory distillation (#284)
+- fix(ui): list remote host available agents when creating a remote bot (#283)
+- fix(ui): keep bot worklog toggle mounted during streaming to stop hover flicker (#282)
+- fix(updater): fall back to OS system proxy settings for in-app updates (#281)
+
 ## mobile-v0.7.0 (2026-12-17)
 
 ### iOS
