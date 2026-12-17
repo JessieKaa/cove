@@ -218,10 +218,8 @@ func (a *App) modelDisplayLabel(p Provider, modelID, effort string) (baseLabel, 
 
 func (a *App) modelDisplayLabelFromChoices(choices []agent.ModelChoice, modelID, effort string) (baseLabel, effortLabel string) {
 	if strings.TrimSpace(modelID) == "" {
-		if p == ProviderDoubao {
-			if models := a.modelsForProvider(p); len(models) > 0 && models[0].ID != "" {
-				return models[0].Label, a.localizedEffortLabel(models[0].DefaultEffort, models[0].DefaultEffort)
-			}
+		if len(choices) > 0 && choices[0].ID != "" && choices[0].IconKind == "doubao" {
+			return choices[0].Label, a.localizedEffortLabel(choices[0].DefaultEffort, choices[0].DefaultEffort)
 		}
 		return a.t("model.default"), ""
 	}
