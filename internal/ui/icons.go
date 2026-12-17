@@ -219,6 +219,8 @@ var providerIcons = map[Provider]*ui.SVG{
 	ProviderQwen:        loadSVG("brands/qwen"),
 	ProviderKiro:        loadSVG("brands/kiro"),
 	ProviderCline:       loadSVG("brands/cline"),
+	// A simple, distinct mark until an official Doubao asset is available.
+	ProviderDoubao: mustSVG(`<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10" fill="#5267D8"/><path d="M7 10a5 5 0 0 1 10 0v2a5 5 0 0 1-10 0z" fill="white"/><circle cx="10" cy="11" r="1" fill="#5267D8"/><circle cx="14" cy="11" r="1" fill="#5267D8"/></svg>`),
 }
 
 func loadSVG(name string) *ui.SVG {

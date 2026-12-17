@@ -1,4 +1,13 @@
 {
+  "onboarding.agentDoubaoDesc": "Agente local Doubao CLI con ACP e inicio de sesión por código QR.",
+  "perm.doubao.default": "Preguntar siempre",
+  "perm.doubao.defaultDesc": "Preguntar antes de cada acción.",
+  "perm.doubao.auto": "Preguntar si hay riesgo",
+  "perm.doubao.autoDesc": "Preguntar antes de acciones arriesgadas.",
+  "perm.doubao.plan": "Plan",
+  "perm.doubao.planDesc": "Modo de planificación de solo lectura.",
+  "perm.doubao.bypass": "Permitir todo",
+  "perm.doubao.bypassDesc": "Permitir acciones sin preguntar.",
   "settings.chat.quickDir": "Directorio predeterminado de chat rápido",
   "settings.chat.quickDirDesc": "Déjalo vacío para usar el directorio personal. Solo afecta a los nuevos chats rápidos. Admite rutas que comienzan por ~.",
   "settings.chat.quickDirPlaceholder": "~",

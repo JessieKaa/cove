@@ -17,6 +17,8 @@ func mockCLIPath(t *testing.T, providers ...Provider) {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
+	// Doubao also probes a native installation outside PATH.
+	t.Setenv("COVE_DOUBAO_BINARY", filepath.Join(dir, "doubao"))
 	ext := ""
 	if runtime.GOOS == "windows" {
 		t.Setenv("NoDefaultCurrentDirectoryInExePath", "1")
@@ -25,6 +27,9 @@ func mockCLIPath(t *testing.T, providers ...Provider) {
 		t.Setenv("CODEX_HOME", dir)
 		t.Setenv("CODEX_INSTALL_DIR", "")
 		ext = ".exe"
+	}
+	if ext != "" {
+		t.Setenv("COVE_DOUBAO_BINARY", filepath.Join(dir, "doubao"+ext))
 	}
 	for _, provider := range providers {
 		name := agent.BinaryName(agent.Provider(provider)) + ext

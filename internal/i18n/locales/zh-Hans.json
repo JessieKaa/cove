@@ -1,4 +1,13 @@
 {
+  "onboarding.agentDoubaoDesc": "本地豆包 CLI Agent，支持 ACP 和二维码登录。",
+  "perm.doubao.default": "始终询问",
+  "perm.doubao.defaultDesc": "操作前始终询问。",
+  "perm.doubao.auto": "按需询问",
+  "perm.doubao.autoDesc": "执行风险操作前询问。",
+  "perm.doubao.plan": "只读计划",
+  "perm.doubao.planDesc": "只读规划模式。",
+  "perm.doubao.bypass": "全部允许",
+  "perm.doubao.bypassDesc": "无需询问即可执行操作。",
   "settings.chat.quickDir": "新建轻量对话默认目录",
   "settings.chat.quickDirDesc": "留空使用用户主目录。仅影响之后新建的轻量对话。支持 ~ 开头的路径。",
   "settings.chat.quickDirPlaceholder": "~",

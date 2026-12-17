@@ -175,6 +175,9 @@ func (a *App) defaultModeFor(p Provider) agent.PermissionMode {
 }
 
 func providerDisplayName(p Provider) string {
+	if p == ProviderDoubao {
+		return "豆包 CLI"
+	}
 	for _, m := range availableModels {
 		if m.Provider == p {
 			return m.Name
@@ -1917,7 +1920,7 @@ func (a *App) renderModelChoiceList(
 						}
 					}).
 					OnClick(func() {
-						if hasEfforts && choice.DefaultEffort != "" {
+						if hasEfforts && (choice.DefaultEffort != "" || viewingProv == ProviderDoubao) {
 							a.ModelPicker.SubmenuIdx = idx
 							if rb := row.Bounds(); rb.H > 0 {
 								a.ModelPicker.SubmenuTopY = rb.Y

@@ -1,4 +1,13 @@
 {
+  "onboarding.agentDoubaoDesc": "Lokaler Doubao-CLI-Agent mit ACP und QR-Code-Anmeldung.",
+  "perm.doubao.default": "Immer nachfragen",
+  "perm.doubao.defaultDesc": "Vor Aktionen immer nachfragen.",
+  "perm.doubao.auto": "Bei Risiko nachfragen",
+  "perm.doubao.autoDesc": "Vor riskanten Aktionen nachfragen.",
+  "perm.doubao.plan": "Plan",
+  "perm.doubao.planDesc": "Schreibgeschützter Planungsmodus.",
+  "perm.doubao.bypass": "Alles erlauben",
+  "perm.doubao.bypassDesc": "Aktionen ohne Nachfrage erlauben.",
   "settings.chat.quickDir": "Standardverzeichnis für neue Schnellchats",
   "settings.chat.quickDirDesc": "Leer lassen, um das Benutzerverzeichnis zu verwenden. Gilt nur für neue Schnellchats. Pfade mit ~ am Anfang werden unterstützt.",
   "settings.chat.quickDirPlaceholder": "~",

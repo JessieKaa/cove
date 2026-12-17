@@ -36,6 +36,7 @@ const (
 	ProviderQwen        Provider = Provider(agent.ProviderQwen)
 	ProviderKiro        Provider = Provider(agent.ProviderKiro)
 	ProviderCline       Provider = Provider(agent.ProviderCline)
+	ProviderDoubao      Provider = Provider(agent.ProviderDoubao)
 )
 
 type modelOption struct {
@@ -66,6 +67,7 @@ var availableModels = []modelOption{
 	{Provider: ProviderQwen, Name: "Qwen Code", Label: "Qwen Code", CLI: agent.BinaryName(agent.ProviderQwen), DescKey: "onboarding.agentQwenDesc"},
 	{Provider: ProviderKiro, Name: "Kiro", Label: "Kiro", CLI: agent.BinaryName(agent.ProviderKiro), DescKey: "onboarding.agentKiroDesc"},
 	{Provider: ProviderCline, Name: "Cline", Label: "Cline", CLI: agent.BinaryName(agent.ProviderCline), DescKey: "onboarding.agentClineDesc"},
+	{Provider: ProviderDoubao, Name: "Doubao", Label: "豆包 CLI", CLI: "doubao", DescKey: "onboarding.agentDoubaoDesc"},
 }
 
 // ThreadStatus summarizes the live state of an agent running in a worktree.

@@ -1,4 +1,13 @@
 {
+  "onboarding.agentDoubaoDesc": "Local Doubao CLI agent with ACP and QR-code sign-in.",
+  "perm.doubao.default": "Always ask",
+  "perm.doubao.defaultDesc": "Ask before actions.",
+  "perm.doubao.auto": "Ask when risky",
+  "perm.doubao.autoDesc": "Ask before risky actions.",
+  "perm.doubao.plan": "Plan",
+  "perm.doubao.planDesc": "Read-only planning mode.",
+  "perm.doubao.bypass": "Allow all",
+  "perm.doubao.bypassDesc": "Allow actions without asking.",
   "settings.chat.quickDir": "Default Quick Chat directory",
   "settings.chat.quickDirDesc": "Leave empty to use your home directory. Only affects new Quick Chats. Paths starting with ~ are supported.",
   "settings.chat.quickDirPlaceholder": "~",

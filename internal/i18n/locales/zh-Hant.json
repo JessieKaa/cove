@@ -1,4 +1,13 @@
 {
+  "onboarding.agentDoubaoDesc": "本機豆包 CLI 智慧代理，支援 ACP 和二維碼登入。",
+  "perm.doubao.default": "始終詢問",
+  "perm.doubao.defaultDesc": "操作前始終詢問。",
+  "perm.doubao.auto": "按需詢問",
+  "perm.doubao.autoDesc": "執行風險操作前詢問。",
+  "perm.doubao.plan": "唯讀計畫",
+  "perm.doubao.planDesc": "唯讀規劃模式。",
+  "perm.doubao.bypass": "全部允許",
+  "perm.doubao.bypassDesc": "無需詢問即可執行操作。",
   "settings.chat.quickDir": "新建輕量對話預設目錄",
   "settings.chat.quickDirDesc": "留空使用使用者主目錄。僅影響之後新建的輕量對話。支援以 ~ 開頭的路徑。",
   "settings.chat.quickDirPlaceholder": "~",

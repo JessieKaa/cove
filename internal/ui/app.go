@@ -347,6 +347,7 @@ func NewApp() *App {
 			ProviderQwen:        true,
 			ProviderKiro:        true,
 			ProviderCline:       true,
+			ProviderDoubao:      true,
 		},
 		ProviderModels: map[Provider][]agent.ModelChoice{
 			ProviderClaude:      agent.DefaultModels(agent.ProviderClaude),
@@ -368,6 +369,7 @@ func NewApp() *App {
 			ProviderQwen:        agent.DefaultModels(agent.ProviderQwen),
 			ProviderKiro:        agent.DefaultModels(agent.ProviderKiro),
 			ProviderCline:       agent.DefaultModels(agent.ProviderCline),
+			ProviderDoubao:      agent.DefaultModels(agent.ProviderDoubao),
 		},
 		DefaultModels:         map[Provider]string{},
 		DefaultEfforts:        map[Provider]string{},

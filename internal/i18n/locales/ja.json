@@ -1,4 +1,13 @@
 {
+  "onboarding.agentDoubaoDesc": "ACP と QR コードログインに対応したローカルの豆包 CLI エージェント。",
+  "perm.doubao.default": "常に確認",
+  "perm.doubao.defaultDesc": "操作の前に常に確認します。",
+  "perm.doubao.auto": "リスク時に確認",
+  "perm.doubao.autoDesc": "危険な操作の前に確認します。",
+  "perm.doubao.plan": "計画",
+  "perm.doubao.planDesc": "読み取り専用の計画モード。",
+  "perm.doubao.bypass": "すべて許可",
+  "perm.doubao.bypassDesc": "確認せずに操作を許可します。",
   "settings.chat.quickDir": "新しいクイックチャットの既定ディレクトリ",
   "settings.chat.quickDirDesc": "空欄の場合はホームディレクトリを使用します。新しいクイックチャットにのみ適用されます。~ で始まるパスに対応します。",
   "settings.chat.quickDirPlaceholder": "~",

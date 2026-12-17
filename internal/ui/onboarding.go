@@ -319,7 +319,7 @@ func (a *App) renderOnboardingAgentsStep(pal components.Palette) {
 				card := ui.ButtonBase().Key("ob-agent-" + string(m.Provider)).
 					Disabled(!installed).
 					DimDisabled(false).
-					Label(m.Name).
+					Label(providerDisplayName(m.Provider)).
 					Style(cardAttrs...).
 					OnClick(func() {
 						a.EnabledAgents[m.Provider] = !checked
@@ -343,7 +343,7 @@ func (a *App) renderOnboardingAgentsStep(pal components.Palette) {
 
 						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 							ui.Row().Style(s.Gap(7), s.Align(s.Center)).Children(func() {
-								ui.Text(m.Name).Style(s.FontSize(13), s.FontWeight(components.WeightMedium), s.TextColor(pal.Text), s.SingleLine(true))
+								ui.Text(providerDisplayName(m.Provider)).Style(s.FontSize(13), s.FontWeight(components.WeightMedium), s.TextColor(pal.Text), s.SingleLine(true))
 								ui.Box().Style(s.Padding(1, 6), s.Radius(components.RadiusPill), s.Background(pal.Background), s.BorderWidth(1), s.BorderColor(pal.BorderSubtle)).Children(func() {
 									ui.Text(m.CLI).Style(s.Font(pal.EffectiveMonoFont()), s.FontSize(11), s.TextColor(pal.TextMuted), s.SingleLine(true))
 								})
