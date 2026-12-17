@@ -2,6 +2,7 @@ package coveui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"cove/internal/agent"
@@ -15,6 +16,8 @@ type slashCommandOption struct {
 	Name        string
 	Description string
 	InputHint   string
+	Source      string
+	SourceInfo  agent.CommandSourceInfo
 	LocalAction func()
 }
 
@@ -48,6 +51,8 @@ func (a *App) slashCommandsForThread(pane *ChatPane, tab *ChatTab, t *Thread) []
 				Name:        c.Name,
 				Description: c.Description,
 				InputHint:   c.InputHint,
+				Source:      c.Source,
+				SourceInfo:  c.SourceInfo,
 			})
 		}
 		switch t.Provider {
@@ -73,7 +78,60 @@ func (a *App) slashCommandsForThread(pane *ChatPane, tab *ChatTab, t *Thread) []
 			},
 		})
 	}
+	// Preserve legacy ordering when the provider does not report sources.
+	if slashCommandsGrouped(out) {
+		slices.SortStableFunc(out, func(a, b slashCommandOption) int {
+			return slashCommandGroup(a) - slashCommandGroup(b)
+		})
+	}
 	return out
+}
+
+func slashCommandsGrouped(options []slashCommandOption) bool {
+	for _, opt := range options {
+		if opt.Source != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func slashCommandGroup(opt slashCommandOption) int {
+	switch opt.Source {
+	case "skill":
+		return 1
+	case "extension":
+		return 2
+	case "prompt":
+		return 3
+	default:
+		return 0
+	}
+}
+
+func slashSourceLabel(info agent.CommandSourceInfo) string {
+	for _, s := range []string{info.Origin, info.Source, info.Scope} {
+		v := strings.TrimSpace(s)
+		if strings.HasPrefix(strings.ToLower(v), "npm:") || strings.HasPrefix(strings.ToLower(v), "package:") {
+			return v
+		}
+	}
+	for _, s := range []string{info.Source, info.Origin, info.Scope} {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), "builtin:") {
+			return "builtin"
+		}
+		switch strings.ToLower(strings.TrimSpace(s)) {
+		case "builtin", "built-in":
+			return "builtin"
+		case "project", "local":
+			return "project"
+		case "user", "global":
+			return "user"
+		case "package", "npm":
+			return "package"
+		}
+	}
+	return ""
 }
 
 func slashCommandPrompt(t *Thread, prompt string) string {
@@ -101,7 +159,7 @@ func filterSlashCommands(all []slashCommandOption, input string) []slashCommandO
 	query := strings.ToLower(strings.TrimPrefix(raw, "/"))
 	var matched []slashCommandOption
 	for _, opt := range all {
-		if query == "" || strings.Contains(strings.ToLower(opt.Name), query) || strings.Contains(strings.ToLower(opt.Description), query) {
+		if query == "" || strings.Contains(strings.ToLower(strings.Join([]string{opt.Name, opt.Description, opt.Source, opt.SourceInfo.Source, opt.SourceInfo.Origin, opt.SourceInfo.Scope, opt.SourceInfo.Path, opt.SourceInfo.BaseDir, slashSourceLabel(opt.SourceInfo)}, " ")), query) {
 			matched = append(matched, opt)
 		}
 	}
@@ -204,6 +262,7 @@ func (a *App) renderSlashCommandMenu(pal components.Palette, pane *ChatPane, tab
 	if len(matches) == 0 {
 		return
 	}
+	grouped := slashCommandsGrouped(a.slashCommandsForThread(pane, tab, t))
 	if tab.slashSelSig == nil {
 		tab.slashSelSig = ui.NewSignal(0)
 	}
@@ -215,7 +274,14 @@ func (a *App) renderSlashCommandMenu(pal components.Palette, pane *ChatPane, tab
 
 		ui.ScrollView().Key("slash-scroll-"+tab.ID).Style(style.Width(style.Fill), style.MaxHeight(220)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
+				lastGroup := -1
 				for idx, item := range matches {
+					group := slashCommandGroup(item)
+					if grouped && group != lastGroup {
+						keys := []string{"chat.slashLocal", "chat.slashSkills", "chat.slashExtensions", "chat.slashPrompts"}
+						ui.Text(a.t(keys[group])).Style(style.FontSize(11), style.FontWeight(components.WeightMedium), style.TextColor(pal.TextMuted), style.Padding(4, 8))
+						lastGroup = group
+					}
 					i := idx
 					opt := item
 					row := ui.ButtonBase().Key(fmt.Sprintf("slash-opt-%s-%s-%d", tab.ID, opt.Name, idx)).
@@ -258,6 +324,13 @@ func (a *App) renderSlashCommandMenu(pal components.Palette, pane *ChatPane, tab
 									Style(style.FontSize(11.5), style.TextColor(pal.TextMuted), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 							}
 						})
+						if label := slashSourceLabel(opt.SourceInfo); label != "" {
+							switch label {
+							case "builtin", "user", "project", "package":
+								label = a.t("pi.source." + label)
+							}
+							ui.Text(label).Style(style.FontSize(10.5), style.TextColor(pal.TextMuted), style.SingleLine(true), style.NoShrink(true))
+						}
 						if opt.InputHint != "" {
 							ui.Text(opt.InputHint).
 								Style(style.Font(pal.EffectiveMonoFont()), style.FontSize(10.5), style.TextColor(pal.TextMuted), style.SingleLine(true), style.NoShrink(true))

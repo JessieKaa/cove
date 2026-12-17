@@ -39,10 +39,12 @@ func (a *App) renderGoalFallback(pal components.Palette, pane *ChatPane, tab *Ch
 		ui.Icon(icons.info).Style(style.FontSize(13), style.TextColor(pal.TextMuted))
 		hint := a.t("goal.tuiOnly")
 		ui.Text(hint).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.FontSize(12), style.TextColor(pal.TextSecondary)).Tooltip(hint)
-		components.GhostButton(pal, a.t("goal.openTUI"), icons.terminal, pal.TextSecondary, false).Key(key + "-open").OnClick(func() {
-			a.focusPane(pane)
-			tab.ensureViewModeSig().Set(1)
-		})
+		if a.TUIEnabled {
+			components.GhostButton(pal, a.t("goal.openTUI"), icons.terminal, pal.TextSecondary, false).Key(key + "-open").OnClick(func() {
+				a.focusPane(pane)
+				tab.ensureViewModeSig().Set(1)
+			})
+		}
 		components.IconButton(pal, a.t("rename.cancel"), icons.closeX, false).Key(key + "-dismiss").OnClick(func() { t.goalFallback = ""; a.markChat() })
 	})
 }
@@ -92,10 +94,12 @@ func (a *App) renderGoalMenu(pal components.Palette, pane *ChatPane, tab *ChatTa
 		} else {
 			ui.Text(a.goalHint(t.Provider, false)).Style(style.Padding(6, 10), style.FontSize(12), style.TextColor(pal.TextSecondary))
 		}
-		components.MenuItem(pal, key+"-open", icons.terminal, a.t("goal.openTUI"), "", nil).OnClick(func() {
-			dismiss()
-			tab.ensureViewModeSig().Set(1)
-		})
+		if a.TUIEnabled {
+			components.MenuItem(pal, key+"-open", icons.terminal, a.t("goal.openTUI"), "", nil).OnClick(func() {
+				dismiss()
+				tab.ensureViewModeSig().Set(1)
+			})
+		}
 	})
 }
 

@@ -46,9 +46,15 @@ func (a *App) StartResidentWorkspace() {
 	mgr := a.ensureBotsManager()
 	ctx := a.background.ctx
 	a.updateResidentSync(a.MobileSyncEnabled)
+	activity := a.ensureWindowActivity()
+	if activity == nil {
+		activity = &windowActivity{wake: make(chan struct{}, 1)}
+		activity.focused.Store(true)
+	}
 	go func() {
-		ticker := time.NewTicker(3 * time.Second)
-		defer ticker.Stop()
+		timer := time.NewTimer(activity.interval(30 * time.Second))
+		defer timer.Stop()
+		timerC := timer.C
 		for {
 			select {
 			case <-ctx.Done():
@@ -60,13 +66,40 @@ func (a *App) StartResidentWorkspace() {
 					a.Win.Close()
 				}
 				return
-			case <-ticker.C:
+			case <-timerC:
+				if !activity.visible() {
+					timerC = nil
+					continue
+				}
+				a.postOnUI(func() {
+					if ctx.Err() == nil && a.activePage == "bots" && mgr != nil {
+						go mgr.SyncAllSidecars()
+					}
+				})
+			case <-activity.wake:
+				if !activity.visible() {
+					timer.Stop()
+					timerC = nil
+					continue
+				}
 			case <-d.botChanges:
+				if mgr != nil {
+					mgr.SyncAllSidecars()
+				}
+			}
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			if activity.visible() {
+				timer.Reset(activity.interval(30 * time.Second))
+				timerC = timer.C
+			} else {
+				timerC = nil
 			}
 			info, err := d.client.Sync(ctx, nil)
-			if mgr != nil {
-				mgr.SyncAllSidecars()
-			}
 			if err == nil {
 				a.postOnUI(func() {
 					if ctx.Err() == nil {

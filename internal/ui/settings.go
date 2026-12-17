@@ -28,6 +28,7 @@ const (
 )
 
 func (a *App) closeSettings() {
+	a.closePiMCP()
 	a.ShowSettings = false
 	a.LangPicker.Open = false
 	a.AgentLogModalProvider = ""
@@ -180,7 +181,12 @@ func (a *App) renderSettingsPage(pal components.Palette) {
 				s.Background(pal.Stage), s.BorderWidth(0, 0, 1, 0), s.BorderColor(pal.BorderSubtle),
 			)
 
-			ui.ScrollView().Key("settings-scroll").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(32, 40, 32, 40)).Children(func() {
+			ui.ScrollView().Key("settings-scroll").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Dynamic(func() s.Attr {
+				if c.Size().Get().Height < 520 || c.Size().Get().Width < 760 {
+					return s.Padding(12, 16)
+				}
+				return s.Padding(32, 40, 32, 40)
+			})).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.MaxWidth(720), s.Gap(32), s.Padding(0, 0, 32, 0)).Children(func() {
 						ui.Dynamic(func() {
@@ -1818,15 +1824,27 @@ func (a *App) claudeHookSnippet() string {
 
 func (a *App) renderSettingsChat(pal components.Palette, q string) bool {
 	shT, shD := a.t("settings.chat.showHookOutput"), a.t("settings.chat.showHookOutputDesc")
+	tuiT, tuiD := a.t("settings.chat.tui"), a.t("settings.chat.tuiDesc")
 
 	sSh := matchesQuery(q, shT, shD, "hook", "output", "runs", "chat", "reply", "钩子", "输出", "对话")
-	if !sSh {
+	sTUI := matchesQuery(q, tuiT, tuiD, "tui", "cli", "interactive", "terminal", "终端", "交互")
+	_, piInstalled := a.isCLIInstalled(ProviderPi)
+	showPi := (piInstalled || a.EnabledAgents[ProviderPi] || (a.activeThread() != nil && a.activeThread().Provider == ProviderPi)) && matchesQuery(q, a.t("pi.mcp.title"), a.t("pi.mcp.desc"), "mcp", "pi", "terminal", "cli", "工具")
+	if !sSh && !sTUI && !showPi {
 		return false
 	}
 
 	ui.Column().Key("sec-chat").Style(s.Width(s.Fill)).Children(func() {
 		renderSettingsSectionHeader(pal, a.t("settings.nav.chat"), a.t("settings.chat.subtitle"))
 
+		if showPi {
+			a.renderPiMCP(pal)
+		}
+		if sTUI {
+			components.SettingRow(pal, tuiT, tuiD, func() {
+				components.Switch(pal, "sw-enable-tui", a.sig.tuiEnabled, a.tf("settings.toggleOption", map[string]any{"label": tuiT}), func(on bool) { a.setTUIEnabled(on) })
+			})
+		}
 		if sSh {
 			components.SettingRow(pal, shT, shD, func() {
 				components.Switch(pal, "sw-show-hook-output", a.sig.showHookOutput, a.tf("settings.toggleOption", map[string]any{"label": shT}), func(on bool) {

@@ -70,13 +70,63 @@ const (
 	EventBackgroundTasks // Replacement snapshot scoped to a live provider run.
 	EventGoal            // Session goal changed or cleared.
 	EventGoalFallback    // Text holds a goal command not sent to the model.
+	EventExtensionUI
+	EventPiState
 )
+
+// CommandSourceInfo describes the Pi resource that registered a command.
+type CommandSourceInfo struct {
+	Path, Source, Scope, Origin, BaseDir string
+}
 
 // SlashCommand describes a slash command available through a CLI agent.
 type SlashCommand struct {
 	Name        string
 	Description string
 	InputHint   string
+	Source      string
+	SourceInfo  CommandSourceInfo
+}
+
+type ExtensionUIMessage struct {
+	Method, Level, Message, StatusKey, Title, Text, Widget string
+}
+
+type PiModel struct {
+	ID, Name, Provider       string
+	ContextWindow, MaxTokens int
+	Reasoning, Images        bool
+}
+
+type PiSessionState struct {
+	ModelID, ModelName, Provider, ThinkingLevel        string
+	IsStreaming, IsCompacting, AutoCompaction          bool
+	SteeringMode, FollowUpMode, SessionID, SessionName string
+	MessageCount, PendingMessageCount                  int
+}
+
+type PiMCPServer struct {
+	Name, Scope, Source        string
+	Enabled                    bool
+	Exposure, Transport, State string
+	Tools                      []string
+	Error                      string
+}
+
+type PiSessionRef struct {
+	ThreadID, Workdir, SessionID, Model, ThinkingLevel string
+}
+
+type PiController interface {
+	PiSessionState(context.Context, PiSessionRef) (PiSessionState, error)
+	PiAvailableModels(context.Context, PiSessionRef) ([]PiModel, error)
+	PiSetModel(context.Context, PiSessionRef, string, string) error
+	PiSetThinkingLevel(context.Context, PiSessionRef, string) error
+	PiRunAction(context.Context, PiSessionRef, string, map[string]any) (string, error)
+	PiMCPServers(context.Context, string, bool) ([]PiMCPServer, error)
+	PiMCPAction(context.Context, string, ...string) (string, error)
+	PiTouch(PiSessionRef)
+	PiSetLease(threadID string, active bool)
 }
 
 // TurnOutcome describes a turn that ended without completing normally.
@@ -149,8 +199,10 @@ const (
 // Event is a normalized streaming message delivered from an agent runner or hook.
 type Event struct {
 	Kind             EventKind
-	Goal             *Goal            `json:",omitempty"`
-	Tasks            []BackgroundTask `json:",omitempty"`
+	ExtensionUI      *ExtensionUIMessage `json:",omitempty"`
+	PiState          *PiSessionState     `json:",omitempty"`
+	Goal             *Goal               `json:",omitempty"`
+	Tasks            []BackgroundTask    `json:",omitempty"`
 	SessionID        string
 	Text             string
 	TextID           string `json:",omitempty"` // Opaque provider message ID shared by its text deltas.
@@ -564,6 +616,7 @@ func detectCLIs(resolve func(string) (string, error), probeWSL func() map[Provid
 type ExecRunner struct {
 	sleep   sleepGuard
 	acpPool *acpSessionPool
+	piPool  *piWorkerPool
 }
 
 // NewExecRunner creates a production Runner backed by local CLI binaries and
@@ -571,6 +624,7 @@ type ExecRunner struct {
 func NewExecRunner() *ExecRunner {
 	return &ExecRunner{
 		acpPool: newACPSessionPool(),
+		piPool:  newPiWorkerPool(),
 		sleep:   sleepGuard{inhibit: inhibitSleep},
 	}
 }
@@ -582,12 +636,16 @@ func (r *ExecRunner) Close() {
 	}
 	r.SetPreventSleep(false)
 	r.acpPool.CloseAll()
+	r.piPool.closeAll()
 }
 
 // CloseThread terminates any cached persistent ACP worker bound to threadID.
 func (r *ExecRunner) CloseThread(threadID string) {
 	if r != nil && r.acpPool != nil {
 		r.acpPool.CloseThread(threadID)
+	}
+	if r != nil && r.piPool != nil {
+		r.piPool.closeThread(threadID)
 	}
 }
 
@@ -662,6 +720,9 @@ func (r *ExecRunner) startProvider(ctx context.Context, cli CLIStatus, req RunRe
 	case ProviderZCode:
 		return startZCodeAppServer(ctx, binPath, req, onEvent)
 	case ProviderPi:
+		if r != nil && r.piPool != nil && req.ThreadID != "" && !req.ForkSession {
+			return startPiPooled(ctx, r.piPool, binPath, req, onEvent)
+		}
 		return startPi(ctx, binPath, req, onEvent)
 	case ProviderGrok:
 		return startACP(ctx, binPath, grokACPConfig(req), req, onEvent)

@@ -107,7 +107,7 @@ func newManager(storeDir string, secrets SecretStore, readOnlyRoot bool) (*Manag
 	if err := m.Reload(); err != nil {
 		return nil, err
 	}
-	m.scheduler = NewScheduler(m, 10*time.Second)
+	m.scheduler = NewScheduler(m, 30*time.Second)
 	m.connectors = NewConnectorSupervisor(m)
 	m.webhooks = NewWebhookHandler(m)
 	return m, nil

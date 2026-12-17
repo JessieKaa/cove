@@ -391,6 +391,7 @@ func (a *App) buildCommandPaletteItems() []paletteItem {
 
 func (a *App) renderCommandPalette(pal components.Palette) {
 	c := ui.Current()
+	size := c.Size()
 	ui.Show(func() bool { return a.sig.cmdPaletteOpen.Get() }, func() {
 		// Memoize filtered palette items across the results list, footer count,
 		// and keyboard shortcuts so each keystroke builds the list once.
@@ -478,7 +479,12 @@ func (a *App) renderCommandPalette(pal components.Palette) {
 					s.Top(0),
 					s.Width(s.Fill),
 					s.Height(s.Fill),
-					s.Padding(56, 20, 20, 20),
+					s.Dynamic(func() s.Attr {
+						if size.Get().Height < 520 {
+							return s.Of(s.Padding(16, 12, 12, 12))
+						}
+						return s.Of(s.Padding(56, 20, 20, 20))
+					}),
 					s.Align(s.Center),
 					s.Justify(s.Start),
 					s.ZIndex(225),

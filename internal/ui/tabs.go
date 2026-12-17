@@ -409,6 +409,7 @@ func (a *App) focusPane(p *ChatPane) {
 			a.setThreadUnread(a.threadByID(tab.ThreadID), false)
 		}
 	}
+	a.syncPiLease()
 	a.markTabs()
 	a.markSidebar()
 	a.markDiff()
@@ -421,6 +422,7 @@ func (p *ChatPane) threadTabIndex(threadID string) int {
 // openThreadInPane focuses an existing tab for threadID in pane, or replaces
 // an untouched blank tab, or appends a new tab.
 func (a *App) openThreadInPane(p *ChatPane, threadID string) {
+	defer a.syncPiLease()
 	a.closeTransientMenus()
 	a.activePage = ""
 	a.FocusedPane = a.paneIndex(p)
@@ -488,6 +490,7 @@ func (a *App) openBlankTabInMode(p *ChatPane, mode NewSessionMode) *ChatTab {
 
 // openBlankTab appends and activates a fresh "New Chat" tab inside pane.
 func (a *App) openBlankTab(p *ChatPane) *ChatTab {
+	defer a.syncPiLease()
 	a.closeTransientMenus()
 	a.activePage = ""
 	a.FocusedPane = a.paneIndex(p)
@@ -502,6 +505,7 @@ func (a *App) openBlankTab(p *ChatPane) *ChatTab {
 // collapses that split pane; closing the last tab of the only pane leaves a
 // clean blank "New Chat" tab.
 func (a *App) closeTab(p *ChatPane, tabIdx int) {
+	defer a.syncPiLease()
 	if tabIdx < 0 || tabIdx >= len(p.Tabs) {
 		return
 	}

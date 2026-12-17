@@ -75,7 +75,7 @@ func (a *App) StartAutoUpdateCheck() {
 	}
 	ctx := a.lifecycleContext()
 	go func() {
-		timer := time.NewTimer(3 * time.Second)
+		timer := time.NewTimer(10 * time.Second)
 		defer timer.Stop()
 		select {
 		case <-ctx.Done():

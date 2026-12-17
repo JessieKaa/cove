@@ -9,6 +9,7 @@ import (
 // hairline border, and soft floating shadow. Pressing Escape closes open via
 // DialogBase's overlay shortcut stack so nested dropdown overlays dismiss first.
 func Modal(pal Palette, open *ui.Signal[bool], width float32, title string, body func()) {
+	size := ui.Current().Size()
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
 		backdrop.Style(
 			s.Background(s.RGBA(0, 0, 0, 0.28)),
@@ -21,7 +22,12 @@ func Modal(pal Palette, open *ui.Signal[bool], width float32, title string, body
 			s.MaxWidth(s.Percent(92)),
 			s.MaxHeight(s.Percent(88)),
 			s.Overflow(s.Clip),
-			s.Padding(20),
+			s.Dynamic(func() s.Attr {
+				if size.Get().Height < 520 {
+					return s.Padding(10)
+				}
+				return s.Padding(20)
+			}),
 			s.Radius(RadiusSurface),
 			s.Background(pal.Surface),
 			s.BorderWidth(1),

@@ -713,32 +713,34 @@ func (a *App) renderNewWorktreeModal(pal components.Palette) {
 
 			// Dual Orca-style action footer: "以终端方式打开" | "以聊天方式打开".
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
-				tuiBtn := ui.ButtonBase().Key("nw-open-tui").
-					Disabled(prov == "").
-					Label(a.t("newWorktree.openTUI")).
-					Style(
-						s.Grow(1),
-						s.Padding(8, 12),
-						s.Radius(components.RadiusControl),
-						s.Background(pal.Surface),
-						s.BorderWidth(1),
-						s.BorderColor(pal.Border),
-						s.Justify(s.SpaceBetween),
-						s.Align(s.Center),
-						s.Gap(8),
-						s.Cursor(s.CursorPointer),
-						s.Hover(s.Background(pal.SurfaceMuted), s.BorderColor(pal.BorderStrong)),
-						components.HoverTransition,
-					).
-					OnClick(func() { submitModal(true) })
-				tuiBtn.Children(func() {
-					ui.Row().Style(s.Gap(7), s.Align(s.Center)).Children(func() {
-						ui.Icon(icons.terminal).Style(s.FontSize(13), s.TextColor(pal.TextSecondary))
-						ui.Text(a.t("newWorktree.openTUI")).Style(s.FontSize(12), s.FontWeight(components.WeightMedium), s.TextColor(pal.Text), s.SingleLine(true))
+				if a.TUIEnabled {
+					tuiBtn := ui.ButtonBase().Key("nw-open-tui").
+						Disabled(prov == "").
+						Label(a.t("newWorktree.openTUI")).
+						Style(
+							s.Grow(1),
+							s.Padding(8, 12),
+							s.Radius(components.RadiusControl),
+							s.Background(pal.Surface),
+							s.BorderWidth(1),
+							s.BorderColor(pal.Border),
+							s.Justify(s.SpaceBetween),
+							s.Align(s.Center),
+							s.Gap(8),
+							s.Cursor(s.CursorPointer),
+							s.Hover(s.Background(pal.SurfaceMuted), s.BorderColor(pal.BorderStrong)),
+							components.HoverTransition,
+						).
+						OnClick(func() { submitModal(true) })
+					tuiBtn.Children(func() {
+						ui.Row().Style(s.Gap(7), s.Align(s.Center)).Children(func() {
+							ui.Icon(icons.terminal).Style(s.FontSize(13), s.TextColor(pal.TextSecondary))
+							ui.Text(a.t("newWorktree.openTUI")).Style(s.FontSize(12), s.FontWeight(components.WeightMedium), s.TextColor(pal.Text), s.SingleLine(true))
+						})
+						ui.Text("⌘↵").Style(s.FontSize(11), s.TextColor(pal.TextMuted), s.SingleLine(true))
 					})
-					ui.Text("⌘↵").Style(s.FontSize(11), s.TextColor(pal.TextMuted), s.SingleLine(true))
-				})
 
+				}
 				chatBtn := ui.ButtonBase().Key("nw-open-chat").
 					Label(a.t("newWorktree.openChat")).
 					Style(

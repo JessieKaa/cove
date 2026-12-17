@@ -16,6 +16,7 @@ type piRPC struct {
 	stdin           *os.File
 	prompt          map[string]any
 	stream          piStream
+	state           PiSessionState
 	legacy          bool
 	ended           bool
 	finished        bool
@@ -96,6 +97,17 @@ func (p *piRPC) parse(line string, emit func(Event)) {
 		handlePiDialog(p.ctx, p.stdin, []byte(line), emit)
 		return
 	case "response":
+		if frame.Success && frame.Command == "get_state" {
+			var envelope struct {
+				Data json.RawMessage `json:"data"`
+			}
+			if json.Unmarshal([]byte(line), &envelope) == nil {
+				if state, err := decodePiState(envelope.Data); err == nil {
+					p.state = state
+					emit(Event{Kind: EventPiState, PiState: &state})
+				}
+			}
+		}
 		if !frame.Success {
 			p.stream.turnError = firstNonEmpty(frame.Error, "Pi "+frame.Command+" failed")
 		} else if frame.Command == "get_state" && p.requiredSession != "" && frame.Data.SessionID != p.requiredSession {
@@ -120,6 +132,21 @@ func (p *piRPC) parse(line string, emit func(Event)) {
 		}
 	default:
 		p.stream.parse(line, emit)
+		if frame.Type == "thinking_level_changed" || frame.Type == "session_info_changed" {
+			var update struct {
+				Level string `json:"level"`
+				Name  string `json:"name"`
+			}
+			if json.Unmarshal([]byte(line), &update) == nil {
+				if frame.Type == "thinking_level_changed" {
+					p.state.ThinkingLevel = update.Level
+				} else {
+					p.state.SessionName = update.Name
+				}
+				state := p.state
+				emit(Event{Kind: EventPiState, PiState: &state})
+			}
+		}
 		if frame.Type == "agent_end" {
 			p.ended = !frame.WillRetry
 		}
@@ -140,6 +167,12 @@ type piDialog struct {
 	Prefill     string          `json:"prefill"`
 	Placeholder string          `json:"placeholder"`
 	Timeout     int64           `json:"timeout"`
+	NotifyType  string          `json:"notifyType"`
+	StatusKey   string          `json:"statusKey"`
+	StatusText  string          `json:"statusText"`
+	WidgetKey   string          `json:"widgetKey"`
+	WidgetLines []string        `json:"widgetLines"`
+	Text        string          `json:"text"`
 }
 
 // Some Pi extensions number every option. Cove renders its own numbers,
@@ -166,11 +199,27 @@ func piSelectOptions(labels []string) []QuestionOption {
 func handlePiDialog(ctx context.Context, stdin io.Writer, raw []byte, emit func(Event)) {
 	var d piDialog
 	err := json.Unmarshal(raw, &d)
-	if len(d.ID) == 0 || string(d.ID) == "null" {
+	if err != nil {
 		return
 	}
 	switch d.Method {
 	case "notify", "setStatus", "setWidget", "setTitle", "set_editor_text":
+		if emit != nil {
+			msg := &ExtensionUIMessage{Method: d.Method, Level: d.NotifyType, Message: d.Message, StatusKey: d.StatusKey, Title: d.Title, Text: d.Text, Widget: strings.Join(d.WidgetLines, "\n")}
+			if d.Method == "notify" && msg.Level == "" {
+				msg.Level = "info"
+			}
+			if d.Method == "setStatus" {
+				msg.Text = d.StatusText
+			}
+			if d.Method == "setWidget" {
+				msg.StatusKey = d.WidgetKey
+			}
+			emit(Event{Kind: EventExtensionUI, ExtensionUI: msg})
+		}
+		return
+	}
+	if len(d.ID) == 0 || string(d.ID) == "null" {
 		return
 	}
 	send := func(response any) {

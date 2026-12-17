@@ -314,18 +314,21 @@ func main() {
 		mygo.App.SetMenu(buildMenu(app, mygo.App.Locale(), remoteMode))
 		_ = mygo.App.Dock.SetIcon(appIconPNG)
 
+		workArea := mygo.Screen.PrimaryDisplay().WorkArea
+		minWidth, minHeight := minimumWindowSize(workArea.Width, workArea.Height)
 		app.Win = mygo.NewWindow(mygo.WindowOptions{
 			Title:                "Cove",
 			Width:                1320,
 			Height:               840,
-			MinWidth:             880,
-			MinHeight:            580,
+			MinWidth:             minWidth,
+			MinHeight:            minHeight,
 			TitleBarStyle:        mygo.TitleBarHiddenInset,
 			TrafficLightPosition: &mygo.Point{X: 16, Y: 14},
 			TitleBarHeight:       40,
 			StateKey:             "cove-main",
 			Content:              ui.View(app.View),
 		})
+		trackWindowMinimum(app.Win, minWidth, minHeight)
 		_ = app.Win.SetIcon(appIconPNG)
 		app.Win.OnClosed(func() {
 			app.Close()

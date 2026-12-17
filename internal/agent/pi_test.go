@@ -134,7 +134,7 @@ if IFS= read -r extra; then exit 9; fi
 	if replies != 5 {
 		t.Fatalf("got %d dialogs", replies)
 	}
-	if !slices.Equal(kinds, []EventKind{EventCommands, EventText, EventSession, EventDone}) {
+	if !slices.Equal(kinds, []EventKind{EventCommands, EventPiState, EventExtensionUI, EventText, EventSession, EventDone}) {
 		t.Fatalf("Pi runner event kinds = %v", kinds)
 	}
 

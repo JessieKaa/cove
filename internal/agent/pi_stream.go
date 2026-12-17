@@ -84,20 +84,24 @@ type piEvent struct {
 		Type       string `json:"type"`
 		CustomType string `json:"customType"`
 	} `json:"entry"`
-	Name         string   `json:"name"`
-	Level        string   `json:"level"`
-	Reason       string   `json:"reason"`
-	Source       string   `json:"source"`
-	ErrorMessage string   `json:"errorMessage"`
-	FinalError   string   `json:"finalError"`
-	Aborted      bool     `json:"aborted"`
-	WillRetry    bool     `json:"willRetry"`
-	Success      bool     `json:"success"`
-	Attempt      int      `json:"attempt"`
-	MaxAttempts  int      `json:"maxAttempts"`
-	DelayMS      int      `json:"delayMs"`
-	Steering     []string `json:"steering"`
-	FollowUp     []string `json:"followUp"`
+	Name          string   `json:"name"`
+	Level         string   `json:"level"`
+	Reason        string   `json:"reason"`
+	Source        string   `json:"source"`
+	ErrorMessage  string   `json:"errorMessage"`
+	FinalError    string   `json:"finalError"`
+	Aborted       bool     `json:"aborted"`
+	WillRetry     bool     `json:"willRetry"`
+	Success       bool     `json:"success"`
+	Attempt       int      `json:"attempt"`
+	MaxAttempts   int      `json:"maxAttempts"`
+	DelayMS       int      `json:"delayMs"`
+	Delta         string   `json:"delta"`
+	Error         string   `json:"error"`
+	ExtensionPath string   `json:"extensionPath"`
+	EventName     string   `json:"event"`
+	Steering      []string `json:"steering"`
+	FollowUp      []string `json:"followUp"`
 }
 
 func (p *piStream) parse(line string, emit func(Event)) {
@@ -156,6 +160,14 @@ func (p *piStream) parse(line string, emit func(Event)) {
 	case "message_end":
 		if e.Message.Role == "assistant" {
 			p.endMessage(e.Message, emit)
+		} else if e.Message.Role == "custom" || e.Message.Role == "custom_message" {
+			var text string
+			if json.Unmarshal(e.Message.Content, &text) != nil {
+				text = extractToolResultText(e.Message.Content)
+			}
+			if text != "" {
+				emit(Event{Kind: EventLog, Text: truncateBlock(text, 6000)})
+			}
 		}
 	case "tool_execution_start", "tool_execution_update", "tool_execution_end":
 		for index, call := range p.proposed {
@@ -169,6 +181,14 @@ func (p *piStream) parse(line string, emit func(Event)) {
 		p.retrying = p.retrying || e.WillRetry
 	case "agent_settled":
 		p.aborted = e.Aborted
+	case "extension_error":
+		emit(Event{Kind: EventLog, Text: truncateBlock("Pi extension "+e.ExtensionPath+" ("+e.EventName+"): "+e.Error, 6000)})
+	case "bash_execution_update":
+		if e.Delta != "" {
+			emit(Event{Kind: EventLog, Text: e.Delta})
+		}
+	case "agent_before_settle", "turn_start", "turn_end":
+		emit(Event{Kind: EventLog, Text: "Pi: " + e.Type})
 	default:
 		p.status(e, emit)
 	}

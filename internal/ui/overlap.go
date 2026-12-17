@@ -16,17 +16,24 @@ type overlapState struct {
 	timer    *time.Timer
 	cancel   context.CancelFunc
 	closed   bool
+	activity *windowActivity
 }
 
 func (a *App) StartOverlapPolling() {
 	if a.Win == nil || a.overlaps.closed {
 		return
 	}
+	s := a.ensureWindowActivity()
 	if a.overlaps.timer != nil {
 		a.overlaps.timer.Stop()
 	}
+	if !s.visible() {
+		return
+	}
 	a.pollOverlaps()
-	a.overlaps.timer = time.AfterFunc(5*time.Second, func() { a.Win.Update(a.StartOverlapPolling) })
+	// Keep a cheap 15s check for newly active turns; idle git scans are
+	// separately limited by nextIdle to once every two minutes.
+	a.overlaps.timer = time.AfterFunc(s.interval(15*time.Second), func() { a.Win.Update(a.StartOverlapPolling) })
 }
 
 func (a *App) stopOverlapPolling() {
@@ -76,7 +83,7 @@ func (a *App) pollOverlaps() {
 	full := !time.Now().Before(state.nextIdle)
 	targets := a.overlapTargets(full)
 	if full {
-		state.nextIdle = time.Now().Add(30 * time.Second)
+		state.nextIdle = time.Now().Add(120 * time.Second)
 		for id := range state.byRepo {
 			if targets[id] == nil {
 				delete(state.byRepo, id)

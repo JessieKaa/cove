@@ -45,7 +45,20 @@ func (a *App) EnableLiveRuntime() {
 		runner.SetPreventSleep(a.PreventSleep)
 		a.Runner = runner
 	}
-	a.RefreshCLIStatus()
+	if a.Win == nil {
+		a.RefreshCLIStatus()
+	} else {
+		ctx := a.lifecycleContext()
+		time.AfterFunc(2*time.Second, func() {
+			if ctx.Err() == nil {
+				a.runOnUI(func() {
+					if ctx.Err() == nil {
+						a.RefreshCLIStatus()
+					}
+				})
+			}
+		})
+	}
 	if a.tailscaleDetect == nil {
 		a.tailscaleDetect = remote.DetectTailscaleSystem
 	}
@@ -885,7 +898,7 @@ func (a *App) createStandaloneWorktreeAsync(repo Repo, th *Thread, openInTUI boo
 			a.savePreferences()
 			a.refreshThreadDiffsAsync(th, nil, false)
 
-			wantsTUI := openInTUI
+			wantsTUI := openInTUI && a.TUIEnabled
 			if !wantsTUI {
 				for _, p := range a.Panes {
 					for _, tab := range p.Tabs {
@@ -896,7 +909,7 @@ func (a *App) createStandaloneWorktreeAsync(repo Repo, th *Thread, openInTUI boo
 					}
 				}
 			}
-			if wantsTUI && a.threadByID(th.ID) == th {
+			if wantsTUI && a.TUIEnabled && a.threadByID(th.ID) == th {
 				a.ensureAgentTUI(th, true)
 			}
 		})
@@ -960,6 +973,9 @@ func (a *App) effectiveWorkDir(th *Thread) string {
 }
 
 func (a *App) launchAgentTurnWithImages(th *Thread, msg *Message, prompt string, images []string, files ...[]string) {
+	if th != nil && th.Provider == ProviderPi {
+		a.syncPiLease()
+	}
 	useBackground := a.BackgroundRuns && a.background.client != nil && !th.IsDemo && a.PrefsPath != ""
 	if a.Runner == nil && !useBackground {
 		return
@@ -1269,6 +1285,15 @@ func (a *App) applyAgentEventWithBaseline(th *Thread, msg *Message, ev agent.Eve
 		}
 	}
 	switch ev.Kind {
+	case agent.EventExtensionUI:
+		if ev.ExtensionUI != nil {
+			a.applyPiExtensionUI(th, ev.ExtensionUI)
+		}
+	case agent.EventPiState:
+		if ev.PiState != nil {
+			state := *ev.PiState
+			th.piState = &state
+		}
 	case agent.EventSession:
 		// Keep a failed fork pending for the next attempt.
 		if ev.SessionID != "" {
@@ -2578,6 +2603,9 @@ func (th *Thread) needsTUISession() bool {
 // ensureAgentTUI launches (or restarts) the interactive CLI TUI inside a
 // dedicated libghostty-vt PTY for th, resuming th.SessionID when present.
 func (a *App) ensureAgentTUI(th *Thread, restart bool) {
+	if !a.TUIEnabled {
+		return
+	}
 	if th == nil || th.ForkPending || a.isRemovingWorktree(th) {
 		return
 	}
@@ -2679,6 +2707,11 @@ func (a *App) ensureAgentTUI(th *Thread, restart bool) {
 		}
 		a.runOnUI(func() {
 			if ctx.Err() != nil {
+				return
+			}
+			if !a.TUIEnabled {
+				cancel()
+				th.closeAgentTUI()
 				return
 			}
 			th.cancelTUIStart = nil

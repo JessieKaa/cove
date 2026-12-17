@@ -185,6 +185,10 @@ func providerDisplayName(p Provider) string {
 
 func (a *App) localizedEffortLabel(level, fallback string) string {
 	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "off":
+		return a.t("pi.thinking.off")
+	case "minimal":
+		return a.t("pi.thinking.minimal")
 	case "low":
 		return a.t("model.effort.low")
 	case "medium":
@@ -730,6 +734,9 @@ func (a *App) openModelPicker(pane *ChatPane, tab *ChatTab, isBlank bool, curPro
 		workDir:    workDir,
 	}
 	a.refreshWorkspaceModelsAsync(curProv, workDir)
+	if !isBlank && curProv == ProviderPi && tab != nil && tab.pendingSwitch == nil {
+		a.loadPiModels(a.threadByID(tab.ThreadID))
+	}
 	a.markOverlays()
 }
 
@@ -992,6 +999,9 @@ func (a *App) applyPickedModel(prov Provider, modelID, effort string) {
 				th.ContextWindow = 0
 				th.ContextUsed = 0
 			}
+			if prov == ProviderPi {
+				a.setPiModelAsync(th, modelID, effort)
+			}
 			th.setModelID(modelID)
 			th.Effort = effort
 			th.ModelLabel = a.composerModelLabel(prov, modelID, effort, false)
@@ -1246,6 +1256,9 @@ func (a *App) renderModelPickerPopover(pal components.Palette) {
 				}
 				if _, installed := a.isCLIInstalled(prov); !installed {
 					return prov, false, nil
+				}
+				if prov == ProviderPi && boundThread != nil && boundThread.Provider == ProviderPi && tab.pendingSwitch == nil && len(boundThread.piModels) > 0 {
+					return prov, true, piModelChoices(boundThread.piModels)
 				}
 				return prov, true, a.modelsForWorkspace(prov, a.ModelPicker.workDir)
 			}

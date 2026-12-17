@@ -19,3 +19,5 @@ require (
 	github.com/ncruces/julianday v1.0.0 // indirect
 	golang.org/x/image v0.46.0 // indirect
 )
+
+replace github.com/egoist/mygo => ./third_party/mygo

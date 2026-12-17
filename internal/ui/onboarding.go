@@ -55,59 +55,71 @@ func (a *App) completeOnboarding() {
 
 func (a *App) renderOnboarding(pal components.Palette) {
 	c := ui.Current()
-	ui.Box().DragWindow().Style(
-		s.Width(s.Fill),
-		s.Height(s.Fill),
-		s.Background(pal.Stage),
-		s.Font(pal.EffectiveUIFont()),
-		s.FontWeight(components.WeightRegular),
-		s.LetterSpacing(components.TrackingBody),
-		s.Align(s.Center),
-		s.Justify(s.Center),
-		s.Padding(24),
-	).Children(func() {
-		ui.Column().Style(
-			s.Width(520),
-			s.Padding(28),
-			s.Gap(22),
-			s.Radius(components.RadiusSurface),
-			s.Background(pal.Surface),
-			s.BorderWidth(1),
-			s.BorderColor(pal.Border),
-			s.Shadow(s.BoxShadow{X: 0, Y: 14, Blur: 36, Spread: 0, Color: pal.ShadowSoft}),
+	size := c.Size()
+	ui.ScrollView().Key("onboarding-scroll").Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(pal.Stage)).Children(func() {
+		ui.Box().DragWindow().Style(
+			s.Width(s.Fill),
+			s.MinHeight(func() float32 { return size.Get().Height }),
+			s.Background(pal.Stage),
+			s.Font(pal.EffectiveUIFont()),
+			s.FontWeight(components.WeightRegular),
+			s.LetterSpacing(components.TrackingBody),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			s.Dynamic(func() s.Attr {
+				if size.Get().Height < 520 {
+					return s.Padding(8)
+				}
+				return s.Padding(24)
+			}),
 		).Children(func() {
-			ui.Dynamic(func() {
-				a.sig.onboardingRev.Get()
-				isDark := c.Theme().Dark
-				// Top header: Cove mark + step pills + theme toggle.
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-					ui.Row().Style(s.Gap(9), s.Align(s.Center)).Children(func() {
-						ui.Image(icons.logo).Style(s.Width(28), s.Height(28), s.NoShrink(true))
-						ui.Text("Cove").Style(s.FontSize(15), s.FontWeight(components.WeightMedium), s.LetterSpacing(components.TrackingHeading), s.TextColor(pal.Text), s.SingleLine(true))
-					})
+			ui.Column().Style(
+				s.Width(520), s.MaxWidth(s.Fill),
+				s.Dynamic(func() s.Attr {
+					if size.Get().Height < 520 {
+						return s.Of(s.Padding(12), s.Gap(8))
+					}
+					return s.Of(s.Padding(28), s.Gap(22))
+				}),
+				s.Radius(components.RadiusSurface),
+				s.Background(pal.Surface),
+				s.BorderWidth(1),
+				s.BorderColor(pal.Border),
+				s.Shadow(s.BoxShadow{X: 0, Y: 14, Blur: 36, Spread: 0, Color: pal.ShadowSoft}),
+			).Children(func() {
+				ui.Dynamic(func() {
+					a.sig.onboardingRev.Get()
+					isDark := c.Theme().Dark
+					// Top header: Cove mark + step pills + theme toggle.
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+						ui.Row().Style(s.Gap(9), s.Align(s.Center)).Children(func() {
+							ui.Image(icons.logo).Style(s.Width(28), s.Height(28), s.NoShrink(true))
+							ui.Text("Cove").Style(s.FontSize(15), s.FontWeight(components.WeightMedium), s.LetterSpacing(components.TrackingHeading), s.TextColor(pal.Text), s.SingleLine(true))
+						})
 
-					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-						a.renderOnboardingSteps(pal)
-						themeIcon := icons.moon
-						if isDark {
-							themeIcon = icons.sun
-						}
-						components.IconButton(pal, a.t("tab.toggleThemeLabel"), themeIcon, false).OnClick(func() {
-							if c.Theme().Dark {
-								a.ThemeMode = 1
-							} else {
-								a.ThemeMode = 2
+						ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+							a.renderOnboardingSteps(pal)
+							themeIcon := icons.moon
+							if isDark {
+								themeIcon = icons.sun
 							}
-							a.markOnboarding()
+							components.IconButton(pal, a.t("tab.toggleThemeLabel"), themeIcon, false).OnClick(func() {
+								if c.Theme().Dark {
+									a.ThemeMode = 1
+								} else {
+									a.ThemeMode = 2
+								}
+								a.markOnboarding()
+							})
 						})
 					})
-				})
 
-				if a.OnboardingStep == 0 {
-					a.renderOnboardingLanguageStep(pal)
-				} else {
-					a.renderOnboardingAgentsStep(pal)
-				}
+					if a.OnboardingStep == 0 {
+						a.renderOnboardingLanguageStep(pal)
+					} else {
+						a.renderOnboardingAgentsStep(pal)
+					}
+				})
 			})
 		})
 	})

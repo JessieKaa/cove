@@ -145,7 +145,10 @@ func (a *App) renderSidebarTitleBar(pal components.Palette, toggleKey string, on
 			ui.Image(icons.logo).Style(s.Width(20), s.Height(20), s.NoShrink(true))
 			ui.Text("Cove").Style(s.FontSize(14), s.FontWeight(components.WeightMedium), s.LetterSpacing(components.TrackingHeading), s.TextColor(pal.Text), s.SingleLine(true))
 		})
-		a.renderNavHistoryButtons(pal)
+		size := ui.Current().Size()
+		ui.Show(func() bool { return size.Get().Width >= 760 }, func() {
+			a.renderNavHistoryButtons(pal)
+		})
 		ui.Box().Style(s.Grow(1))
 		label := a.t("tab.toggleSidebarLabel")
 		components.IconButton(pal, label, icons.panelLeft, false).Key(toggleKey).Tooltip(label).OnClick(onToggle)
@@ -183,13 +186,19 @@ func (a *App) setActivePage(page string) {
 
 func (a *App) renderNavRail(p components.Palette) {
 	bar := ui.Current().TitleBar()
+	size := ui.Current().Size()
 	inboxCollapsed := a.ensureInboxCollapsed()
 	agentsCollapsed := a.ensureAgentsCollapsed()
 	botsCollapsed := a.ensureBotsCollapsed()
 	railTips := &components.TooltipGroup{}
 	ui.Column().Key("nav-rail").Style(
 		s.Width(navRailWidth), s.Height(s.Fill), s.NoShrink(true), s.Background(p.Stage),
-		s.Align(s.Center), s.Padding(0, 0, 12, 0), s.Gap(7),
+		s.Align(s.Center), s.Dynamic(func() s.Attr {
+			if size.Get().Height < 520 {
+				return s.Of(s.Padding(0, 0, 4, 0), s.Gap(1))
+			}
+			return s.Of(s.Padding(0, 0, 12, 0), s.Gap(7))
+		}),
 	).Children(func() {
 		ui.Box().DragWindow().Style(s.Height(func() s.Length {
 			return s.Px(max(panelHeaderHeight, bar.Get().Height))

@@ -10,7 +10,7 @@ import (
 )
 
 func piCommands(ctx context.Context, bin string, req RunRequest) ([]SlashCommand, error) {
-	ctx, cancel := context.WithTimeout(ctx, slashCommandListTimeout)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var result struct {
 		Commands []SlashCommand `json:"commands"`

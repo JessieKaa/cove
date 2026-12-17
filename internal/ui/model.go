@@ -475,6 +475,17 @@ type Thread struct {
 	ContextWindowID   string
 	ContextOptions    *agent.ContextWindowConfig
 	AvailableCommands []agent.SlashCommand
+	piState           *agent.PiSessionState // Runtime only; never persisted.
+	piModels          []agent.PiModel
+	piModelsLoading   bool
+	piModelSequence   uint64
+	piControlTail     <-chan struct{}
+	piStatuses        map[string]string
+	piTitle           string
+	piNotice          string
+	piNoticeLevel     string
+	piRenameOpen      *ui.Signal[bool]
+	piRenameDraft     *ui.Signal[string]
 	goal              *agent.Goal
 	goalAt            time.Time
 	pendingGoal       string

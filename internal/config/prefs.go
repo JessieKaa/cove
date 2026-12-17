@@ -294,10 +294,16 @@ type Preferences struct {
 	ExternalSyncIncludeArchived bool   `json:"external_sync_include_archived,omitempty"`
 	ExternalSyncOrcaPath        string `json:"external_sync_orca_path,omitempty"`
 	ExternalSyncT3CodePath      string `json:"external_sync_t3code_path,omitempty"`
+	TUIEnabled                  *bool  `json:"tui_enabled,omitempty"`
 	BotsResidentEnabled         *bool  `json:"bots_resident_enabled,omitempty"`
 	BotsMobilePushNeedsYou      *bool  `json:"bots_mobile_push_needs_you,omitempty"`
 	BotsDefaultPermission       string `json:"bots_default_permission,omitempty"`
 	BotsAutoScanOrca            bool   `json:"bots_auto_scan_orca,omitempty"`
+}
+
+// TUIOn reports whether session interactive CLI mode is enabled (default true).
+func (p Preferences) TUIOn() bool {
+	return p.TUIEnabled == nil || *p.TUIEnabled
 }
 
 // BotsResidentOn reports whether Bots stay active inside resident cove serve (default true).

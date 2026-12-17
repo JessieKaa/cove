@@ -941,6 +941,7 @@ func TestImagePreviewPreservesNaturalSizeAndFullLightbox(t *testing.T) {
 
 func TestImageCacheEvictsLeastRecentlyUsedByDecodedSize(t *testing.T) {
 	app, tester := newHeadlessApp(false, "en")
+	app.DisableLiveTerminal()
 	root := t.TempDir()
 	data := writeSyntheticPNGBytes(t, 1280, 1280)
 	var paths []string
@@ -952,16 +953,13 @@ func TestImageCacheEvictsLeastRecentlyUsedByDecodedSize(t *testing.T) {
 		paths = append(paths, path)
 	}
 	app.uiCtx.Post(func() {
-		// Five previews fit in 32 MiB. Revisit the first before adding a sixth.
+		// Two previews fit in 16 MiB. Revisit the first before adding a third.
 		first := app.loadCachedImage(paths[0])
 		second := app.loadCachedImage(paths[1]).src
-		for _, p := range paths[2:5] {
-			app.loadCachedImage(p)
-		}
 		if app.loadCachedImage(paths[0]) != first {
 			t.Error("warm preview was not reused")
 		}
-		app.loadCachedImage(paths[5])
+		app.loadCachedImage(paths[2])
 		if _, ok := app.imageCache.Load(paths[1]); ok {
 			t.Error("least recently used preview still cached")
 		}
@@ -971,7 +969,7 @@ func TestImageCacheEvictsLeastRecentlyUsedByDecodedSize(t *testing.T) {
 		if app.loadCachedImage(paths[1]).src != second {
 			t.Error("decoded an evicted bitmap still held by a mounted gallery")
 		}
-		if app.imageCache.bytes != 5*1280*1280*4 {
+		if app.imageCache.bytes != 2*1280*1280*4 {
 			t.Errorf("incorrect resident pixel bytes after reuse: %d", app.imageCache.bytes)
 		}
 	})

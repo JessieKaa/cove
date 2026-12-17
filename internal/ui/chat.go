@@ -102,7 +102,7 @@ func (a *App) renderChatPane(pal components.Palette, pane *ChatPane, topLeft, to
 						a.renderThreadSubheader(pal, p, tab, t)
 					})
 
-					if tab.showTUI(t) {
+					if a.TUIEnabled && tab.showTUI(t) {
 						// Mount the session-link modal outside the terminalRev Dynamic so
 						// incoming PTY output never tears down the TextField or drops focus.
 						a.renderTerminalSessionLink(pal, tab, t)
@@ -874,6 +874,34 @@ func (a *App) renderThreadSubheader(pal components.Palette, pane *ChatPane, tab 
 					})
 				}
 
+				ui.Dynamic(func() {
+					trackRev(&t.sessionRev)
+					if t.Provider != ProviderPi {
+						return
+					}
+					maxWidth := float32(300)
+					if compact {
+						maxWidth = 140
+					}
+					ui.ScrollView().Key("pi-header-"+pane.ID+"-"+tab.ID).Scrollbars(false).
+						Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.MaxWidth(maxWidth), style.MinWidth(0), style.Shrink(1)).Children(func() {
+						ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+							if t.piNotice != "" {
+								bg, fg, icon := pal.SurfaceMuted, pal.TextSecondary, icons.info
+								switch t.piNoticeLevel {
+								case "warning", "warn":
+									bg, fg, icon = pal.WarningBg, pal.Warning, icons.alertCircle
+								case "error":
+									bg, fg, icon = pal.DangerBg, pal.Danger, icons.alertCircle
+								}
+								components.StatusPill(bg, fg, icon, false, truncateRunes(t.piNotice, 28))
+							}
+							for _, chip := range a.piHeaderChips(t) {
+								components.Badge(pal.SurfaceMuted, pal.TextMuted, chip)
+							}
+						})
+					})
+				})
 				ui.DynamicOn(t.watchStatus, func(status ThreadStatus) {
 					if t.worktreeMissing && status == StatusReady {
 						components.StatusPill(pal.WarningBg, pal.Warning, icons.alertCircle, false, a.t("sidebar.missingWorktree"))
@@ -913,20 +941,27 @@ func (a *App) renderThreadSubheader(pal components.Palette, pane *ChatPane, tab 
 			})
 
 			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+				a.renderPiSessionControls(pal, pane, tab, t)
 				if tab.ViewMode == 0 && len(t.Messages) > 0 {
 					btn := components.GhostButton(pal, a.t("handoff.open"), icons.arrowRight, pal.TextSecondary, false)
 					btn.Key("handoff-" + pane.ID + "-" + tab.ID).OnClick(func() { a.focusPane(pane); a.openHandoff(t, handoffContinue) })
 				}
 				modeSig := tab.ensureViewModeSig()
-				components.Segmented(pal, modeSig, false, a.t("chat.modeChat"), a.t("chat.modeTUI"))
+				if a.TUIEnabled {
+					components.Segmented(pal, modeSig, false, a.t("chat.modeChat"), a.t("chat.modeTUI"))
+				}
 				ui.Watch(modeSig.Get, func(next, prev int) {
+					if next == 1 && !a.TUIEnabled {
+						modeSig.Set(0)
+						return
+					}
 					if next == prev || tab.ViewMode == next {
 						return
 					}
 					a.focusPane(pane)
 					if next == 1 {
 						enter := func() {
-							if tab.ThreadID != t.ID || pane.currentTab() != tab {
+							if !a.TUIEnabled || tab.ThreadID != t.ID || pane.currentTab() != tab {
 								return
 							}
 							tab.ViewMode = 1
@@ -3823,15 +3858,25 @@ func (a *App) approveToolCall(t *Thread, m *Message, ap *ApprovalCard, always bo
 	}
 }
 
+func terminalTrayHeight(height float32) float32 {
+	if height < 520 {
+		return max(0, height*0.4)
+	}
+	return 200
+}
+
 func (a *App) renderTerminalTray(pal components.Palette, tab *ChatTab, t *Thread) {
 	trayInputSig := tab.ensureTrayInputSig()
 	ui.Watch(trayInputSig.Get, func(v, _ string) {
 		tab.TrayInput = v
 	})
 
+	viewportSize := ui.Current().Size()
 	ui.Column().Key("tray-"+tab.ID).
 		Style(
-			style.Height(200),
+			style.Dynamic(func() style.Attr {
+				return style.Height(terminalTrayHeight(viewportSize.Get().Height))
+			}),
 			style.Width(style.Fill),
 			style.BorderColor(pal.BorderSubtle),
 			style.Background(pal.Surface),

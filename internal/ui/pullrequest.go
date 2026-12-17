@@ -42,11 +42,19 @@ func (a *App) StartPRPolling() {
 	if a.prs.closed || a.Win == nil {
 		return
 	}
+	s := a.ensureWindowActivity()
 	if a.prs.timer != nil {
 		a.prs.timer.Stop()
 	}
+	if !s.visible() {
+		return
+	}
 	a.pollPRs()
-	a.prs.timer = time.AfterFunc(30*time.Second, func() { a.Win.Update(a.StartPRPolling) })
+	delay := 30 * time.Second
+	if a.activePage != "" || a.ShowSettings || a.ShowOnboarding || len(a.prs.worktrees) == 0 {
+		delay = 5 * time.Minute
+	}
+	a.prs.timer = time.AfterFunc(s.interval(delay), func() { a.Win.Update(a.StartPRPolling) })
 }
 
 func (a *App) stopPRPolling() {

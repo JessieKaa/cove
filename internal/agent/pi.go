@@ -69,7 +69,7 @@ func piCommand(bin string, args []string) (string, []string, error) {
 }
 
 // FetchPiModels lists models available to the installed Pi CLI.
-func FetchPiModels(ctx context.Context, bin string) ([]ModelChoice, error) {
+func FetchPiModels(ctx context.Context, bin string, workdir ...string) ([]ModelChoice, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	bin, args, err := piCommand(bin, []string{"--list-models"})
@@ -82,7 +82,11 @@ func FetchPiModels(ctx context.Context, bin string) ([]ModelChoice, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parsePiModels(string(out)), nil
+	dir := ""
+	if len(workdir) > 0 {
+		dir = workdir[0]
+	}
+	return filterPiModelChoices(parsePiModels(string(out)), dir), nil
 }
 
 func parsePiModels(out string) []ModelChoice {

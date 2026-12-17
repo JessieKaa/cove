@@ -15,8 +15,8 @@ import (
 
 const (
 	imagePreviewSide  = 1280
-	imageCacheBytes   = 32 << 20
-	imageCacheEntries = 256
+	imageCacheBytes   = 16 << 20
+	imageCacheEntries = 128
 )
 
 type imageResult struct {

@@ -100,6 +100,8 @@ type App struct {
 	// and user's last-picked provider, model, thinking effort, permission mode, and per-repo base branch.
 	ProviderModels   map[Provider][]agent.ModelChoice
 	modelCatalogs    map[modelCatalogKey]*modelCatalog
+	piLeaseThread    string
+	piMCP            piMCPViewState
 	LastProvider     Provider
 	DefaultModels    map[Provider]string
 	DefaultEfforts   map[Provider]string
@@ -186,6 +188,7 @@ type App struct {
 	// Persistent Cove Bots state & preferences.
 	bots                   *botsUIState
 	BotsDir                string
+	TUIEnabled             bool
 	BotsResidentEnabled    bool
 	BotsMobilePushNeedsYou bool
 	BotsDefaultPermission  string
@@ -316,6 +319,7 @@ func NewApp() *App {
 		SidebarWidth:           defaultSidebarWidth,
 		DiffWidth:              410,
 		ShowDiff:               false,
+		TUIEnabled:             true,
 		BotsResidentEnabled:    true,
 		BotsMobilePushNeedsYou: true,
 		BotsDefaultPermission:  "Ask for approval",
@@ -438,6 +442,7 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 	a.ExternalSyncIncludeArchived = p.ExternalSyncIncludeArchived
 	a.ExternalSyncOrcaPath = strings.TrimSpace(p.ExternalSyncOrcaPath)
 	a.ExternalSyncT3CodePath = strings.TrimSpace(p.ExternalSyncT3CodePath)
+	a.TUIEnabled = p.TUIOn()
 	a.BotsResidentEnabled = p.BotsResidentOn()
 	a.BotsMobilePushNeedsYou = p.BotsMobilePushOn()
 	if strings.TrimSpace(p.BotsDefaultPermission) != "" {
@@ -1403,6 +1408,7 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 		ExternalSyncIncludeArchived: a.ExternalSyncIncludeArchived,
 		ExternalSyncOrcaPath:        strings.TrimSpace(a.ExternalSyncOrcaPath),
 		ExternalSyncT3CodePath:      strings.TrimSpace(a.ExternalSyncT3CodePath),
+		TUIEnabled:                  boolPtr(a.TUIEnabled),
 		BotsResidentEnabled:         boolPtr(a.BotsResidentEnabled),
 		BotsMobilePushNeedsYou:      boolPtr(a.BotsMobilePushNeedsYou),
 		BotsDefaultPermission:       a.BotsDefaultPermission,
@@ -1962,6 +1968,11 @@ func (a *App) Close() {
 }
 
 func (a *App) closeLocked() {
+	if ctl, ok := a.Runner.(agent.PiController); ok && a.piLeaseThread != "" {
+		ctl.PiSetLease(a.piLeaseThread, false)
+		a.piLeaseThread = ""
+	}
+	a.closePiMCP()
 	var tuiThreads []*Thread
 	var tuiReleases []<-chan struct{}
 	for _, t := range a.Threads {
@@ -2564,18 +2575,56 @@ func (a *App) renderToastViewport(pal components.Palette) {
 	)
 }
 
+// diffOverlayBreakpoint is the content width below which the right inspector
+// overlays the chat instead of splitting it into two narrow columns.
+const diffOverlayBreakpoint = 1000
+
+func diffOverlayWidth(viewport float32) float32 {
+	if viewport <= 0 {
+		return 480
+	}
+	width := min(max(viewport*0.7, 360), 560)
+	if limit := viewport - 24; limit > 0 && width > limit {
+		width = limit
+	}
+	return width
+}
+
 func (a *App) renderMainArea(pal components.Palette) {
-	ui.Show(func() bool { return a.sig.showDiff.Get() },
+	size := ui.Current().Size()
+	ui.Show(func() bool { return a.sig.showDiff.Get() && size.Get().Width < diffOverlayBreakpoint },
 		func() {
-			ui.SplitPercent(a.sig.diffChatPct,
-				func() { a.renderChatPanes(pal) },
-				func() {
+			ui.Box().Key("main-diff-overlay").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				a.renderChatPanes(pal)
+				ui.Box().Key("diff-drawer-overlay").Style(
+					style.Position(style.Absolute),
+					style.Top(0),
+					style.Right(0),
+					style.Bottom(0),
+					style.Width(func() style.Length { return style.Px(diffOverlayWidth(size.Get().Width)) }),
+					style.ZIndex(30),
+					style.BorderWidth(0, 0, 0, 1),
+					style.BorderColor(pal.Border),
+					style.Shadow(style.BoxShadow{X: -12, Y: 0, Blur: 32, Spread: 0, Color: pal.ShadowSoft}),
+				).Children(func() {
 					ui.Show(a.sig.showPR.Get, func() { a.renderPRPanel(pal) }, func() { a.renderDiffPanel(pal) })
-				},
-			).Reset(62).Style(style.Width(style.Fill), style.Height(style.Fill))
+				})
+			})
 		},
 		func() {
-			a.renderChatPanes(pal)
+			ui.Show(func() bool { return a.sig.showDiff.Get() },
+				func() {
+					ui.SplitPercent(a.sig.diffChatPct,
+						func() { a.renderChatPanes(pal) },
+						func() {
+							ui.Show(a.sig.showPR.Get, func() { a.renderPRPanel(pal) }, func() { a.renderDiffPanel(pal) })
+						},
+					).Reset(62).Style(style.Width(style.Fill), style.Height(style.Fill))
+				},
+				func() {
+					a.renderChatPanes(pal)
+				},
+			)
 		},
 	)
 }
@@ -3952,6 +4001,7 @@ func (a *App) openNewWorktreeModal(repo Repo) {
 }
 
 func (a *App) submitNewWorktreeModal(repo Repo, openInTUI bool) {
+	openInTUI = openInTUI && a.TUIEnabled
 	prov := a.NewWorktree.Provider
 	if openInTUI && !a.canSelectAgent(prov) {
 		a.toast(a.agentUnavailableLabel(""))

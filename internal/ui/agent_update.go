@@ -10,6 +10,7 @@ import (
 
 	"cove/internal/agent"
 	"cove/internal/components"
+	"cove/internal/updater"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -187,12 +188,12 @@ func (a *App) closeAgentUpdates() {
 // StartAutoAgentUpdateCheck runs a single quiet background check for installed
 // local CLI agents shortly after launch when auto-updates are enabled.
 func (a *App) StartAutoAgentUpdateCheck() {
-	if a.DisableAutoUpdate {
+	if a.DisableAutoUpdate || updater.IsDevVersion(a.currentAppVersion()) {
 		return
 	}
 	ctx := a.lifecycleContext()
 	go func() {
-		timer := time.NewTimer(4 * time.Second)
+		timer := time.NewTimer(15 * time.Second)
 		defer timer.Stop()
 		select {
 		case <-ctx.Done():
