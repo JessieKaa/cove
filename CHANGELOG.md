@@ -4,6 +4,14 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.40.0 (2026-12-17)
+
+Changes since `v0.39.0`.
+
+- feat(bots): add silent-when-OK automation toggle and strip pre-tool narration (#264)
+- feat(bots): render friendly trigger headers for automated turns (#263)
+- fix(sidebar): move pinned projects into the Pinned section (#262)
+
 ## v0.39.0 (2026-12-16)
 
 Changes since `v0.38.1`.
