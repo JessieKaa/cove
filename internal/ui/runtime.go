@@ -2681,7 +2681,7 @@ func (a *App) ensureAgentTUI(th *Thread, restart bool) {
 		req.HookURL = a.HookServer.ThreadURL(th.ID) + "?tui=" + sessionToken
 	}
 	var env []string
-	if a.HookServer != nil {
+	if a.HookServer != nil && req.Provider != agent.ProviderDoubao {
 		env = append(env,
 			"COVE_HOOK_URL="+a.HookServer.ThreadURL(th.ID),
 			"COVE_THREAD_ID="+th.ID,
