@@ -4,6 +4,21 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.41.0 (2026-12-17)
+
+Changes since `v0.40.0`.
+
+- feat(mobile): add Bots workspace for iOS and Android (#237)
+- fix(ui): preserve scroll position in bot chat and inspector across refreshes (#276)
+- fix(ui): pin virtual transcript row width to prevent message overlap (#275)
+- fix(ui): label detached-HEAD and Jujutsu worktrees in picker and pills (#274)
+- fix(bots): echo Feishu WS ACK headers and deduplicate inbound events (#273)
+- fix(updater): prevent silent macOS update rollback on busy or detaching service (#269)
+- feat(ui): move agent update and install logs into a modal (#267)
+- fix(ui): preserve scroll position when selecting a Bot template (#261)
+- test(bots): drain background automation runs before TempDir cleanup (#266)
+- perf(mobile): cache decoded chat images and optimize scrolling (#265)
+
 ## v0.40.0 (2026-12-17)
 
 Changes since `v0.39.0`.
