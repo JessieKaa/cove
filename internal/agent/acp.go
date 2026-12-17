@@ -1152,10 +1152,9 @@ func startACP(
 			}
 
 			promptBlocks := acpPromptBlocks(req)
-			promptResp, err := callRPC(runCtx, "session/prompt", map[string]any{
-				"sessionId": sid,
-				"prompt":    promptBlocks,
-			})
+			promptParams := map[string]any{"sessionId": sid, "prompt": promptBlocks}
+			promptResp, err := callRPC(runCtx, "session/prompt", promptParams)
+			promptResp, err = recoverDoubaoPrompt(runCtx, req.Provider, sid, cwd, promptParams, promptResp, err, callRPC)
 			if err != nil {
 				return err
 			}
@@ -1613,7 +1612,7 @@ func configureACPSession(ctx context.Context, callRPC func(context.Context, stri
 		// default/accept_edits/dont_ask). Only use set_config_option when the option
 		// accepts mode; otherwise call session/set_mode directly.
 		modeOpt := sessRes.configOptionByCategory("mode")
-		if modeOpt.ID != "" && modeOpt.acceptsValue(mode) {
+		if req.Provider != ProviderDoubao && modeOpt.ID != "" && modeOpt.acceptsValue(mode) {
 			// Some servers acknowledge set_config_option with {} without echoing
 			// configOptions; set reportedMode beforehand so an echoed configOptions
 			// response still overrides it, and restore on error.
@@ -1678,6 +1677,10 @@ func configureACPSession(ctx context.Context, callRPC func(context.Context, stri
 				}
 			}
 		}
+		if err != nil && req.Provider == ProviderDoubao && isDoubaoModelError(err) {
+			// Keep the current account default rather than retrying the rejected ID.
+			err = nil
+		}
 		if err != nil {
 			if req.Provider == ProviderAntigravity && !acpHasAnyModels(*sessRes) && isACPUnknownModelError(err) {
 				return fmt.Errorf("%s could not apply model %q (Antigravity did not load its available model catalog): %w", label, model, err)
@@ -1690,12 +1693,16 @@ func configureACPSession(ctx context.Context, callRPC func(context.Context, stri
 			// When the server advertised configOptions, treat that list as authoritative:
 			// skip reasoning effort if the active model omits thought_level, only offers
 			// a boolean toggle, or narrowed its select choices to exclude effort.
-			if opt := sessRes.effortConfigOption(req.Provider); opt.acceptsValue(effort) {
+			opt := sessRes.effortConfigOption(req.Provider)
+			if req.Provider == ProviderDoubao {
+				effort = clampDoubaoEffort(effort, opt)
+			}
+			if effort != "" && opt.acceptsValue(effort) {
 				if err := setConfig(opt.ID, effort); err != nil {
 					return fmt.Errorf("%s could not apply reasoning effort: %w", label, err)
 				}
 			}
-		} else {
+		} else if req.Provider != ProviderDoubao {
 			// When configOptions were omitted (e.g. standard session/load), try provider-appropriate IDs.
 			candidates := []string{"thought_level", "reasoning_effort"}
 			if req.Provider == ProviderCursor {

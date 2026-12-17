@@ -67,5 +67,8 @@ func newCLIProcess(req RunRequest, bin string, args, extraEnv []string) (*agentP
 		env = append(env, wslEnv(req.getenv("WSLENV"), env))
 	}
 	cmd.Env = append(req.environ(), env...)
+	if req.Provider == ProviderDoubao {
+		cmd.Env = sanitizeDoubaoEnv(cmd.Env)
+	}
 	return cmd, nil
 }

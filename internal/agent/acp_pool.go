@@ -869,16 +869,15 @@ func startACPWithPool(
 				return nil
 			}
 			promptBlocks := acpPromptBlocks(req)
-			promptResp, err := worker.callRPCWithSend(runCtx, "session/prompt", map[string]any{
-				"sessionId": sid,
-				"prompt":    promptBlocks,
-			}, func() {
+			promptParams := map[string]any{"sessionId": sid, "prompt": promptBlocks}
+			promptResp, err := worker.callRPCWithSend(runCtx, "session/prompt", promptParams, func() {
 				// A provider can emit output before Write returns. Publish readiness
 				// first, while the stdin lock still keeps steering behind the prompt.
 				if worker.canSteer {
 					steeringSession.Store(&sid)
 				}
 			})
+			promptResp, err = recoverDoubaoPrompt(runCtx, req.Provider, sid, cwd, promptParams, promptResp, err, worker.callRPC)
 			steeringSession.Store(nil)
 			stopSteering()
 			// Finish any concurrent write before returning this worker to the pool.

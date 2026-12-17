@@ -48,6 +48,8 @@ func buildInteractiveCommand(req RunRequest, cli CLIStatus, resolvePath bool) (I
 	model := strings.TrimSpace(req.Model)
 	effort := strings.TrimSpace(req.Effort)
 	switch req.Provider {
+	case ProviderDoubao:
+		// ACP session identifiers are not CLI resume identifiers.
 	case ProviderPi:
 		args = buildPiArgs(req, false)
 	case ProviderOhMyPi, ProviderCodeBuddy, ProviderCursor, ProviderCopilot, ProviderQwen, ProviderKiro, ProviderCline:

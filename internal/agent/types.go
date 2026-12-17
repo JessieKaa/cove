@@ -41,6 +41,7 @@ const (
 	ProviderQwen        Provider = "qwen"
 	ProviderKiro        Provider = "kiro"
 	ProviderCline       Provider = "cline"
+	ProviderDoubao      Provider = "doubao"
 )
 
 // EventKind classifies a normalized streaming event emitted by an agent turn.
@@ -507,7 +508,7 @@ func BinaryName(p Provider) string {
 		return "cursor-agent"
 	case ProviderKiro:
 		return "kiro-cli"
-	case ProviderCopilot, ProviderQwen, ProviderCline:
+	case ProviderCopilot, ProviderQwen, ProviderCline, ProviderDoubao:
 		return string(p)
 	default:
 		return "claude"
@@ -517,6 +518,9 @@ func BinaryName(p Provider) string {
 // ResolveCLI looks on PATH first. On Windows it also tries explicit executable
 // suffixes for customized PATHEXT and checks Codex's local installation paths.
 func ResolveCLI(bin string) (string, error) {
+	if bin == "doubao" {
+		return ResolveDoubaoBinary()
+	}
 	return resolveCLI(bin, exec.LookPath, os.Getenv("PATH"))
 }
 
@@ -584,7 +588,7 @@ var cliProviders = [...]Provider{
 	ProviderClaude, ProviderCodex, ProviderAntigravity, ProviderOpenCode, ProviderHermes,
 	ProviderZCode, ProviderPi, ProviderGrok, ProviderMiMoCode, ProviderKimi,
 	ProviderDSH, ProviderDroid, ProviderOhMyPi, ProviderCodeBuddy, ProviderCursor,
-	ProviderCopilot, ProviderQwen, ProviderKiro, ProviderCline,
+	ProviderCopilot, ProviderQwen, ProviderKiro, ProviderCline, ProviderDoubao,
 }
 
 func detectCLIs(resolve func(string) (string, error), probeWSL func() map[Provider]CLIStatus) map[Provider]CLIStatus {

@@ -16,6 +16,13 @@ const (
 // Pi determines tool execution policy through its own configuration and extensions.
 const ModePiDefault PermissionMode = "pi-default"
 
+const (
+	ModeDoubaoDefault PermissionMode = "default"
+	ModeDoubaoAuto    PermissionMode = "auto"
+	ModeDoubaoPlan    PermissionMode = "plan"
+	ModeDoubaoBypass  PermissionMode = "bypass_permissions"
+)
+
 const ModeMiMoCodeBuild PermissionMode = "build"
 
 const ModeCursorAgent PermissionMode = "agent"
@@ -112,6 +119,13 @@ type PermissionOption struct {
 // PermissionChoices returns the native permission / sandbox modes supported by p.
 func PermissionChoices(p Provider) []PermissionOption {
 	switch p {
+	case ProviderDoubao:
+		return []PermissionOption{
+			{ID: ModeDoubaoDefault, LabelKey: "perm.doubao.default", DescKey: "perm.doubao.defaultDesc"},
+			{ID: ModeDoubaoAuto, LabelKey: "perm.doubao.auto", DescKey: "perm.doubao.autoDesc"},
+			{ID: ModeDoubaoPlan, LabelKey: "perm.doubao.plan", DescKey: "perm.doubao.planDesc"},
+			{ID: ModeDoubaoBypass, LabelKey: "perm.doubao.bypass", DescKey: "perm.doubao.bypassDesc", Danger: true},
+		}
 	case ProviderPi:
 		return []PermissionOption{{ID: ModePiDefault, LabelKey: "perm.pi.default", DescKey: "perm.pi.defaultDesc"}}
 	case ProviderCodex:
@@ -417,6 +431,17 @@ func NormalizePermissionMode(p Provider, mode PermissionMode) PermissionMode {
 	}
 	low := strings.ToLower(raw)
 	switch p {
+	case ProviderDoubao:
+		switch low {
+		case "plan", "read-only", "readonly":
+			return ModeDoubaoPlan
+		case "accept-edits", "acceptedits", "accept_edits", "workspace-write":
+			return ModeDoubaoAuto
+		case "bypass", "bypasspermissions", "full-access", "danger-full-access", "allow-all", "allowall", "yolo":
+			return ModeDoubaoBypass
+		default:
+			return ModeDoubaoDefault
+		}
 	case ProviderPi:
 		return ModePiDefault
 	case ProviderCodex:
@@ -588,6 +613,8 @@ func IsAutoApproveMode(p Provider, mode PermissionMode) bool {
 	}
 	norm := NormalizePermissionMode(p, mode)
 	switch p {
+	case ProviderDoubao:
+		return norm == ModeDoubaoBypass
 	case ProviderClaude:
 		return norm == ModeClaudeAuto || norm == ModeClaudeBypass
 	case ProviderCodex:

@@ -19,7 +19,7 @@ type acpInitialization struct {
 
 func supportsACPCLISessions(provider Provider) bool {
 	switch provider {
-	case ProviderOhMyPi, ProviderCodeBuddy, ProviderCursor, ProviderCopilot, ProviderQwen, ProviderKiro, ProviderCline:
+	case ProviderOhMyPi, ProviderCodeBuddy, ProviderCursor, ProviderCopilot, ProviderQwen, ProviderKiro, ProviderCline, ProviderDoubao:
 		return true
 	}
 	return false

@@ -520,6 +520,13 @@ func ResolveUpdatePlan(provider Provider, binPath string, method InstallMethod, 
 		}
 		return UpdatePlan{Provider: provider, Method: method, Command: bin, Args: args, DisplayCommand: "pi update --self"}, nil
 
+	case ProviderDoubao:
+		if plan, ok := makePkgPlan("npm", "install", "-g", "@bytedance/doubao-cli@latest"); ok {
+			plan.Method = InstallMethodNpm
+			return plan, nil
+		}
+		return UpdatePlan{}, errors.New("npm not found in PATH to update doubao")
+
 	case ProviderOhMyPi, ProviderCodeBuddy, ProviderCopilot, ProviderQwen, ProviderCline:
 		name := BinaryName(provider)
 		if strings.TrimSpace(binPath) == "" {
@@ -756,8 +763,8 @@ func (u *CLIUpdater) CheckLatestVersion(ctx context.Context, provider Provider, 
 		ver, err := u.fetchNPMLatest(ctx, strings.ReplaceAll(ohMyPiPackage, "/", "%2F"))
 		return ver, "https://github.com/can1357/oh-my-pi/releases", err
 
-	case ProviderCodeBuddy, ProviderCopilot, ProviderQwen, ProviderCline:
-		pkg := map[Provider]string{ProviderCodeBuddy: codeBuddyPackage, ProviderCopilot: copilotPackage, ProviderQwen: qwenPackage, ProviderCline: clinePackage}[provider]
+	case ProviderCodeBuddy, ProviderCopilot, ProviderQwen, ProviderCline, ProviderDoubao:
+		pkg := map[Provider]string{ProviderCodeBuddy: codeBuddyPackage, ProviderCopilot: copilotPackage, ProviderQwen: qwenPackage, ProviderCline: clinePackage, ProviderDoubao: "@bytedance/doubao-cli"}[provider]
 		ver, err := u.fetchNPMLatest(ctx, strings.ReplaceAll(pkg, "/", "%2F"))
 		return ver, "https://www.npmjs.com/package/" + pkg, err
 	case ProviderKiro:

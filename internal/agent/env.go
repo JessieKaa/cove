@@ -57,6 +57,9 @@ func (req RunRequest) resolveCLI(name string) (string, error) {
 		}
 		return "", exec.ErrNotFound
 	}
+	if name == "doubao" {
+		return resolveDoubaoBinary(runtime.GOOS, req.getenv, lookPath)
+	}
 	return resolveCLI(name, lookPath, path)
 }
 

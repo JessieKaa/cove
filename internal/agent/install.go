@@ -20,6 +20,7 @@ type installSpec struct {
 }
 
 var providerInstallSpecs = map[Provider]installSpec{
+	ProviderDoubao: {npmPkg: "@bytedance/doubao-cli"},
 	ProviderClaude: {
 		posixScript:   "curl -fsSL https://claude.ai/install.sh | bash",
 		posixShell:    "bash",

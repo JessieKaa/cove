@@ -24,6 +24,8 @@ func acpCLIConfig(req RunRequest) acpConfig {
 func acpCLIConfigWithEvents(req RunRequest, onEvent func(Event)) acpConfig {
 	var cfg acpConfig
 	switch req.Provider {
+	case ProviderDoubao:
+		cfg = acpConfig{Label: "doubao acp serve", ProviderName: "Doubao", Args: []string{"acp", "serve"}}
 	case ProviderCopilot:
 		cfg = acpConfig{Label: "copilot --acp", ProviderName: "GitHub Copilot CLI", Args: []string{"--acp"}}
 	case ProviderQwen:
@@ -114,6 +116,9 @@ func FetchACPCLIModels(ctx context.Context, provider Provider, binPath string) (
 }
 
 func fetchACPCLIModels(ctx context.Context, provider Provider, binPath, workDir string) ([]ModelChoice, error) {
+	if provider == ProviderDoubao {
+		return fetchDoubaoModels(ctx, binPath, workDir), nil
+	}
 	req := RunRequest{Provider: provider, WorktreePath: workDir}
 	cfg := acpCLIConfig(req)
 	if provider == ProviderGrok {
