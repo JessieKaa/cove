@@ -33,6 +33,22 @@ data class CoveUiState(
     val approvals: List<ApprovalGate> = emptyList(),
     val pairedDevices: List<PairedDeviceInfo> = emptyList(),
 
+    // Bots state (`/api/v1/bots/*`)
+    val bots: List<BotModel> = emptyList(),
+    val botGroups: List<BotGroup> = emptyList(),
+    val botGoals: Map<String, BotGoalBoard> = emptyMap(),
+    val botModes: Map<String, List<BotPermissionOption>> = emptyMap(),
+    val botConnectorStatus: Map<String, String> = emptyMap(),
+    val botActiveRuns: List<String> = emptyList(),
+    val botRepos: List<String> = emptyList(),
+    val botsSupported: Boolean = true,
+    val isBotsSyncing: Boolean = false,
+    val botsFilter: BotsFilter = BotsFilter.ALL,
+    val activeBotRoute: BotRoute? = null,
+    val activeWorkerRoute: BotRoute.Worker? = null,
+    val workerDiffsById: Map<String, List<DiffFile>> = emptyMap(),
+    val loadingWorkerDiffIds: Set<String> = emptySet(),
+
     val composerText: String = "",
     val composerChips: List<ComposerChip> = emptyList(),
     val sendingAttachmentThreadIds: Set<String> = emptySet(),
@@ -44,6 +60,9 @@ data class CoveUiState(
 
     val showNewTaskSheet: Boolean = false,
     val showQRPairingSheet: Boolean = false,
+    val showQuickCreateSheet: Boolean = false,
+    val showCreateBotSheet: Boolean = false,
+    val showCreateGroupSheet: Boolean = false,
     val toast: ToastBanner? = null,
 
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
@@ -128,18 +147,94 @@ data class CoveUiState(
         val saved = selectedDiffFileIdByThread[thread.id]
         return thread.diffs.firstOrNull { it.id == saved } ?: thread.diffs.firstOrNull()
     }
+
+    // Bots computed queries
+    val allPendingBotItems: List<BotPendingItemRef>
+        get() = bots.flatMap { bot -> bot.pendingItems.map { BotPendingItemRef(bot, it) } }
+
+    val totalInboxPendingCount: Int
+        get() = pendingApprovals.size + allPendingBotItems.size
+
+    val botsWithNeedsYouCount: Int
+        get() = bots.count { it.pendingItems.isNotEmpty() }
+
+    val runningBotCount: Int
+        get() = bots.count { isBotRunning(it) }
+
+    val filteredBots: List<BotModel>
+        get() = when (botsFilter) {
+            BotsFilter.ALL -> bots
+            BotsFilter.NEEDS_YOU -> bots.filter { it.pendingItems.isNotEmpty() }
+            BotsFilter.RUNNING -> bots.filter { isBotRunning(it) }
+        }
+
+    val availableBotRepos: List<String>
+        get() = (botRepos + repos.map { it.name }).filter { it.isNotBlank() }.distinct()
+
+    fun bot(id: String): BotModel? = bots.firstOrNull { it.id == id }
+    fun botGroup(id: String): BotGroup? = botGroups.firstOrNull { it.id == id }
+    fun goalBoard(botId: String): BotGoalBoard = botGoals[botId] ?: BotGoalBoard()
+
+    fun permissionOptions(bot: BotModel, l10n: CoveL10n): List<BotPermissionOption> {
+        val native = botModes["${bot.id}::${bot.provider}"]
+        if (!native.isNullOrEmpty()) return native
+        return listOf(
+            BotPermissionOption("Ask for approval", l10n.t("bots.perm.ask")),
+            BotPermissionOption("Accept edits", l10n.t("bots.perm.acceptEdits")),
+            BotPermissionOption("Approve for me", l10n.t("bots.perm.approveForMe")),
+            BotPermissionOption("Full access", l10n.t("bots.perm.fullAccess"), danger = true)
+        )
+    }
+
+    fun permissionDisplayLabel(option: BotPermissionOption, l10n: CoveL10n): String {
+        if (option.label.isNotEmpty()) return option.label
+        if (option.labelKey.isNotEmpty()) {
+            val localized = l10n.t(option.labelKey)
+            if (localized != option.labelKey) return localized
+        }
+        return when (option.id) {
+            "Ask for approval" -> l10n.t("bots.perm.ask")
+            "Accept edits" -> l10n.t("bots.perm.acceptEdits")
+            "Approve for me" -> l10n.t("bots.perm.approveForMe")
+            "Full access" -> l10n.t("bots.perm.fullAccess")
+            else -> option.id
+        }
+    }
+
+    fun connectorStatusMessage(botId: String, kind: String): String? =
+        botConnectorStatus["$botId:$kind"]?.trim()?.ifEmpty { null }
+
+    fun isBotRunning(bot: BotModel): Boolean {
+        if (bot.paused) return false
+        val chatPrefix = "chat:${bot.id}:"
+        if (botActiveRuns.any { it.startsWith(chatPrefix) || it.endsWith(":${bot.id}") }) return true
+        if (bot.workers.any { it.status == "running" || "wk:${it.id}" in botActiveRuns }) return true
+        if (bot.chats.any { ch -> ch.messages.any { it.streaming } }) return true
+        if (botGoals[bot.id]?.goals?.any { it.runId.isNotEmpty() } == true) return true
+        return false
+    }
+
+    fun isBotChatStreaming(botId: String, chatId: String): Boolean {
+        if ("chat:$botId:$chatId" in botActiveRuns) return true
+        return bot(botId)?.chats?.firstOrNull { it.id == chatId }?.messages?.any { it.streaming } == true
+    }
+
+    fun isBotWorkerStreaming(botId: String, workerId: String): Boolean {
+        if ("wk:$workerId" in botActiveRuns) return true
+        return bot(botId)?.workers?.firstOrNull { it.id == workerId }?.messages?.any { it.streaming } == true
+    }
 }
 
 class CoveStore(
-    private var client: CoveBackendClient? = null,
+    internal var client: CoveBackendClient? = null,
     private val prefs: CovePrefsStore = InMemoryPrefsStore(),
-    private val authenticator: CoveBiometricAuthenticator,
-    private val notifier: CoveNotifier = NoOpNotifier(),
+    internal val authenticator: CoveBiometricAuthenticator,
+    internal val notifier: CoveNotifier = NoOpNotifier(),
     private val updater: CoveAppUpdater = CoveAppUpdater(),
     private val appVersion: String = "0.1.0",
     private val updatesDirProvider: () -> java.io.File = { java.io.File(System.getProperty("java.io.tmpdir"), "cove-updates") },
     private val l10nFactory: (AppLanguage) -> CoveL10n,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 ) {
     internal val imageCache = BoundedImageCache<ImageBitmap> { bitmap ->
         (bitmap.width * bitmap.height * 4).coerceAtLeast(1)
@@ -164,6 +259,11 @@ class CoveStore(
     private var liveClient: LiveCoveServeClient? = null
     private var sseJob: Job? = null
     private var sseSyncJob: Job? = null
+    internal var botsSseJob: Job? = null
+    internal var botsSseSyncJob: Job? = null
+    @Volatile internal var pendingBotsSseRefresh: Boolean = false
+    internal var knownPendingBotItemIds: Set<String> = emptySet()
+    internal var hasLoadedBotsSnapshotOnce: Boolean = false
     private var toastJob: Job? = null
     private var lastEventSeq: Long = 0L
 
@@ -175,7 +275,7 @@ class CoveStore(
     private val notifiedApprovalIds = mutableSetOf<String>()
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val _state = MutableStateFlow(
+    internal val _state = MutableStateFlow(
         CoveUiState(
             isLiveMode = client != null,
             themeMode = prefs.themeMode,
@@ -203,6 +303,7 @@ class CoveStore(
         }
         if (client != null) {
             refreshSnapshot(silent = true, forceDiffs = false)
+            refreshBotsSnapshot(silent = true)
             refreshDevices()
         }
     }
@@ -213,8 +314,9 @@ class CoveStore(
         }
         liveClient = live
         client = live
-        _state.update { it.copy(isLiveMode = true) }
+        _state.update { it.copy(isLiveMode = true, botsSupported = true) }
         startSSELoop(live)
+        startBotsSSELoop(live)
     }
 
     suspend fun refreshSnapshot(silent: Boolean = false, forceDiffs: Boolean = false) {
@@ -278,14 +380,19 @@ class CoveStore(
     }
 
     suspend fun reconnectNow() {
-        liveClient?.let { startSSELoop(it) }
+        liveClient?.let {
+            startSSELoop(it)
+            startBotsSSELoop(it)
+        }
         refreshSnapshot(silent = false)
+        refreshBotsSnapshot(silent = true)
         _state.value.activeThreadId?.let { loadThreadDetailIfLive(it) }
     }
 
     suspend fun onForegroundResume() {
         if (!_state.value.isLiveMode) return
         refreshSnapshot(silent = true)
+        refreshBotsSnapshot(silent = true)
         // Returning to an already-open thread clears background-generated unread markers.
         _state.value.activeThreadId?.let { loadThreadDetailIfLive(it, opened = true) }
     }
@@ -923,6 +1030,7 @@ class CoveStore(
             _state.update { it.copy(host = pairedHost) }
             attachLiveClient(live)
             refreshSnapshot(silent = true, forceDiffs = true)
+            refreshBotsSnapshot(silent = true)
             runCatching { live.devicesAfterPairing(creds, previous) }.getOrNull()?.let { devices ->
                 if (liveClient === live) _state.update { it.copy(pairedDevices = devices) }
             }
@@ -948,6 +1056,9 @@ class CoveStore(
     fun disconnectHost() {
         sseJob?.cancel(); sseJob = null
         sseSyncJob?.cancel(); sseSyncJob = null
+        botsSseJob?.cancel(); botsSseJob = null
+        botsSseSyncJob?.cancel(); botsSseSyncJob = null
+        pendingBotsSseRefresh = false
         liveClient = null
         client = null
         imageCache.clear()
@@ -965,6 +1076,16 @@ class CoveStore(
                 threadPermissionOverrides = emptyMap(),
                 approvals = emptyList(),
                 pairedDevices = emptyList(),
+                bots = emptyList(),
+                botGroups = emptyList(),
+                botGoals = emptyMap(),
+                botActiveRuns = emptyList(),
+                botRepos = emptyList(),
+                botsSupported = true,
+                activeBotRoute = null,
+                activeWorkerRoute = null,
+                workerDiffsById = emptyMap(),
+                loadingWorkerDiffIds = emptySet(),
                 composerChips = it.composerChips.filter { chip -> chip.attachmentData == null },
                 activeThreadId = null
             )

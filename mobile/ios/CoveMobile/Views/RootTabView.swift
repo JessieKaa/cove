@@ -20,6 +20,8 @@ public struct RootTabView: View {
                         switch store.activeTab {
                         case .inbox:
                             InboxView(store: store)
+                        case .bots:
+                            BotsHomeView(store: store)
                         case .projects:
                             ProjectsView(store: store)
                         case .host:
@@ -35,6 +37,16 @@ public struct RootTabView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: String.self) { threadID in
                     ThreadDetailView(store: store, threadID: threadID)
+                }
+                .navigationDestination(item: $store.activeBotRoute) { route in
+                    switch route {
+                    case let .bot(id, initialTab, initialChatID):
+                        BotDetailView(store: store, botID: id, initialTab: initialTab, initialChatID: initialChatID)
+                    case let .group(id):
+                        BotGroupDetailView(store: store, groupID: id)
+                    case let .worker(botID, workerID, initialTab):
+                        BotWorkerDetailView(store: store, botID: botID, workerID: workerID, initialTab: initialTab)
+                    }
                 }
             }
 
@@ -57,6 +69,24 @@ public struct RootTabView: View {
         .sheet(isPresented: $store.showQRPairingSheet) {
             QRPairingSheet(store: store)
                 .presentationDetents([.height(490), .large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(28)
+        }
+        .sheet(isPresented: $store.showQuickCreateSheet) {
+            QuickCreateActionSheet(store: store)
+                .presentationDetents([.height(320)])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(28)
+        }
+        .sheet(isPresented: $store.showCreateBotSheet) {
+            CreateBotSheet(store: store)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(28)
+        }
+        .sheet(isPresented: $store.showCreateGroupSheet) {
+            CreateBotGroupSheet(store: store)
+                .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(28)
         }
@@ -85,33 +115,40 @@ public struct RootTabView: View {
                                 store.activeTab = tab
                             }
                         } label: {
-                            ZStack(alignment: .topTrailing) {
-                                VStack(spacing: 3) {
+                            let badgeCount: Int = switch tab {
+                            case .inbox: store.totalInboxPendingCount
+                            case .bots: store.allPendingBotItems.count
+                            case .projects, .host: 0
+                            }
+                            VStack(spacing: 3) {
+                                ZStack(alignment: .topTrailing) {
                                     Image(systemName: isActive ? activeIcon(for: tab) : tab.iconName)
                                         .font(.system(size: 18, weight: isActive ? .semibold : .regular))
-                                    Text(tab.localizedTitle(l10n))
-                                        .font(.system(size: 10, weight: .semibold))
-                                }
-                                .foregroundStyle(isActive ? pal.text : pal.textMuted)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 48)
-                                .background {
-                                    if isActive {
-                                        Capsule()
-                                            .fill(pal.surfaceMuted)
-                                            .matchedGeometryEffect(id: "dock-pill", in: dockNamespace)
+                                    if badgeCount > 0 {
+                                        Text("\(badgeCount)")
+                                            .font(.system(size: 9.5, weight: .bold))
+                                            .foregroundStyle(.white)
+                                            .frame(minWidth: 15, minHeight: 15)
+                                            .padding(.horizontal, 3)
+                                            .background(Capsule().fill(pal.warning))
+                                            .offset(x: 9, y: -5)
+                                            .transition(.scale(scale: 0.85).combined(with: .opacity))
                                     }
                                 }
-
-                                if tab == .inbox && !store.pendingApprovals.isEmpty {
-                                    Text("\(store.pendingApprovals.count)")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .frame(minWidth: 16, minHeight: 16)
-                                        .padding(.horizontal, 3)
-                                        .background(Capsule().fill(pal.warning))
-                                        .offset(x: -18, y: 4)
-                                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                                Text(tab.localizedTitle(l10n))
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .padding(.horizontal, 2)
+                            }
+                            .foregroundStyle(isActive ? pal.text : pal.textMuted)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 48)
+                            .background {
+                                if isActive {
+                                    Capsule()
+                                        .fill(pal.surfaceMuted)
+                                        .matchedGeometryEffect(id: "dock-pill", in: dockNamespace)
                                 }
                             }
                         }
@@ -130,7 +167,11 @@ public struct RootTabView: View {
                 }
 
                 Button {
-                    store.showNewTaskSheet = true
+                    if store.activeTab == .bots && store.botsSupported {
+                        store.showQuickCreateSheet = true
+                    } else {
+                        store.showNewTaskSheet = true
+                    }
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 21, weight: .semibold))
@@ -191,6 +232,7 @@ public struct RootTabView: View {
     private func activeIcon(for tab: RootTab) -> String {
         switch tab {
         case .inbox: "tray.fill"
+        case .bots: "cpu.fill"
         case .projects: "folder.fill"
         case .host: "desktopcomputer"
         }
