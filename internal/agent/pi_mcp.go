@@ -32,28 +32,7 @@ func piMCPRead(path string) (map[string]piMCPConfig, error) {
 	return v.Servers, nil
 }
 func piMCPTrusted(home, dir string) bool {
-	if dir == "" {
-		return false
-	}
-	dir, _ = filepath.Abs(dir)
-	if s, e := filepath.EvalSymlinks(dir); e == nil {
-		dir = s
-	}
-	var trust map[string]*bool
-	b, e := os.ReadFile(filepath.Join(home, ".pi/agent/trust.json"))
-	if e != nil || json.Unmarshal(b, &trust) != nil {
-		return false
-	}
-	for {
-		if v := trust[dir]; v != nil {
-			return *v
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return false
-		}
-		dir = parent
-	}
+	return piTrustedDir(filepath.Join(home, ".pi/agent/trust.json"), dir)
 }
 func piMCPString(c piMCPConfig, key string) string {
 	var v string

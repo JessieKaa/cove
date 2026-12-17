@@ -44,6 +44,12 @@ func piReadSettingsScope(path string) (*piSettingsScope, bool) {
 }
 
 func piTrustedProject(agentDir, dir string) bool {
+	return piTrustedDir(filepath.Join(agentDir, "trust.json"), dir)
+}
+
+// piTrustedDir checks path-prefix trust. Both the queried directory and trust
+// keys are canonicalized through symlinks (e.g. /var -> /private/var on macOS).
+func piTrustedDir(trustPath, dir string) bool {
 	if strings.TrimSpace(dir) == "" {
 		return false
 	}
@@ -51,16 +57,24 @@ func piTrustedProject(agentDir, dir string) bool {
 	if err != nil {
 		return false
 	}
-	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = resolved
-	}
+	dir = piCanonicalPath(dir)
 	var trust map[string]*bool
-	data, err := os.ReadFile(filepath.Join(agentDir, "trust.json"))
+	data, err := os.ReadFile(trustPath)
 	if err != nil || json.Unmarshal(data, &trust) != nil {
 		return false
 	}
+	normalized := make(map[string]*bool, len(trust))
+	for key, value := range trust {
+		if strings.TrimSpace(key) == "" {
+			continue
+		}
+		if !filepath.IsAbs(key) {
+			continue
+		}
+		normalized[piCanonicalPath(filepath.Clean(key))] = value
+	}
 	for {
-		if v := trust[dir]; v != nil {
+		if v := normalized[dir]; v != nil {
 			return *v
 		}
 		parent := filepath.Dir(dir)
@@ -69,6 +83,13 @@ func piTrustedProject(agentDir, dir string) bool {
 		}
 		dir = parent
 	}
+}
+
+func piCanonicalPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
 }
 
 // piEnabledModelScope returns the effective enabledModels patterns for workdir.

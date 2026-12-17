@@ -82,6 +82,29 @@ func TestPiEnabledModelScopeProjectOverrideAndTrust(t *testing.T) {
 	}
 }
 
+func TestPiTrustedProjectCanonicalizesSymlinkedPaths(t *testing.T) {
+	agentDir := t.TempDir()
+	realRoot := t.TempDir()
+	aliasRoot := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(realRoot, aliasRoot); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	realProject := filepath.Join(realRoot, "project")
+	aliasProject := filepath.Join(aliasRoot, "project")
+	if err := os.MkdirAll(realProject, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
+	writePiScopeSettings(t, filepath.Join(agentDir, "trust.json"), `{"`+aliasProject+`":true}`)
+	if !piTrustedProject(agentDir, realProject) {
+		t.Fatal("raw symlink trust key must match canonical workdir")
+	}
+	writePiScopeSettings(t, filepath.Join(agentDir, "trust.json"), `{"`+realProject+`":true}`)
+	if !piTrustedProject(agentDir, aliasProject) {
+		t.Fatal("canonical trust key must match symlinked workdir")
+	}
+}
+
 func TestPiEnabledModelScopeFuzzyAndChoice(t *testing.T) {
 	agentDir := t.TempDir()
 	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
