@@ -4,6 +4,78 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## mobile-v0.7.0 (2026-12-17)
+
+### iOS
+
+Changes since `ios-v0.6.0`.
+
+- feat(mobile): add Bots workspace for iOS and Android (#237)
+- fix(updater): prevent silent macOS update rollback on busy or detaching service (#269)
+- perf(mobile): cache decoded chat images and optimize scrolling (#265)
+- feat(bots): add silent-when-OK automation toggle and strip pre-tool narration (#264)
+- fix(ui): preserve project names across repository scans (#258)
+- fix(updater): wait for the resident service before replacing Cove on macOS (#260)
+- fix(agent): harden agent event lifecycle, bot streams, and cancellation hygiene (#253)
+- fix(bots): surface connector, scheduler, MCP errors and add remote auth recovery (#254)
+- fix(agent): harden ACP provider mode resolution, TUI guards, and remote sync (#247)
+- fix(bots): fix group approvals, provider auto-allow, card metadata, and hook deadlocks (#252)
+- fix(bots): bridge desktop-attached resident repos, approvals, and workspace sync (#248)
+- fix(bots): forward resident launchd env and lock secrets, shim, and scheduler lease (#245)
+- fix(bots): sync resident channels and authorize imported bot senders (#243)
+- fix(agent): preserve workspace modes across resumed and remote sessions (#242)
+- fix(bots): support live and asynchronous questions in bot chats (#238)
+- feat(bots): preview, search and edit long-term memories (#233)
+- feat(settings): add an option to prevent sleep during agent tasks (#231)
+- feat(bots): add long-term goals with adaptive research plans (#229)
+- feat(bots): expand desktop editors and preserve multiline memories (#227)
+- feat(bots): support local CLI mode for CLI-capable app connectors (#221)
+- fix(bots): distinguish linked repositories with the same name (#216)
+- feat(remote,bots): manage and chat with remote cove-serve bots from desktop (#210)
+- feat(bots): add local-first persistent AI bots, automations, connectors, and groups (#209)
+- feat(desktop): connect to remote Cove workspaces (#203)
+- fix(remote): close stopRequested before flushing /stop response (#204)
+- feat(sync): add one-way read-only pull from Orca and T3 Code (#199)
+- feat(core): share a resident cove serve process across desktop and headless sessions (#195)
+- perf(desktop): eliminate UI-thread I/O stalls, subprocess storms, and cache leaks (#189)
+- perf(desktop): optimize streaming hot paths, signal fanout, and list virtualization (#190)
+- perf(desktop): reduce rendering and memory costs in large workspaces (#155)
+
+### Android
+
+Changes since `android-v0.6.0`.
+
+- feat(mobile): add Bots workspace for iOS and Android (#237)
+- fix(updater): prevent silent macOS update rollback on busy or detaching service (#269)
+- perf(mobile): cache decoded chat images and optimize scrolling (#265)
+- feat(bots): add silent-when-OK automation toggle and strip pre-tool narration (#264)
+- fix(ui): preserve project names across repository scans (#258)
+- fix(updater): wait for the resident service before replacing Cove on macOS (#260)
+- fix(agent): harden agent event lifecycle, bot streams, and cancellation hygiene (#253)
+- fix(bots): surface connector, scheduler, MCP errors and add remote auth recovery (#254)
+- fix(agent): harden ACP provider mode resolution, TUI guards, and remote sync (#247)
+- fix(bots): fix group approvals, provider auto-allow, card metadata, and hook deadlocks (#252)
+- fix(bots): bridge desktop-attached resident repos, approvals, and workspace sync (#248)
+- fix(bots): forward resident launchd env and lock secrets, shim, and scheduler lease (#245)
+- fix(bots): sync resident channels and authorize imported bot senders (#243)
+- fix(agent): preserve workspace modes across resumed and remote sessions (#242)
+- fix(bots): support live and asynchronous questions in bot chats (#238)
+- feat(bots): preview, search and edit long-term memories (#233)
+- feat(settings): add an option to prevent sleep during agent tasks (#231)
+- feat(bots): add long-term goals with adaptive research plans (#229)
+- feat(bots): expand desktop editors and preserve multiline memories (#227)
+- feat(bots): support local CLI mode for CLI-capable app connectors (#221)
+- fix(bots): distinguish linked repositories with the same name (#216)
+- feat(remote,bots): manage and chat with remote cove-serve bots from desktop (#210)
+- feat(bots): add local-first persistent AI bots, automations, connectors, and groups (#209)
+- feat(desktop): connect to remote Cove workspaces (#203)
+- fix(remote): close stopRequested before flushing /stop response (#204)
+- feat(sync): add one-way read-only pull from Orca and T3 Code (#199)
+- feat(core): share a resident cove serve process across desktop and headless sessions (#195)
+- perf(desktop): eliminate UI-thread I/O stalls, subprocess storms, and cache leaks (#189)
+- perf(desktop): optimize streaming hot paths, signal fanout, and list virtualization (#190)
+- perf(desktop): reduce rendering and memory costs in large workspaces (#155)
+
 ## v0.41.0 (2026-12-17)
 
 Changes since `v0.40.0`.
