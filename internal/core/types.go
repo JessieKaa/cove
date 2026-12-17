@@ -119,6 +119,7 @@ type Thread struct {
 	Branch         string               `json:"branch"`
 	BaseBranch     string               `json:"base_branch"`
 	WorktreePath   string               `json:"worktree_path,omitempty"`
+	QuickDir       string               `json:"quick_dir,omitempty"`
 	Workspace      string               `json:"workspace,omitempty"` // "worktree", "main", "quick"
 	Provider       string               `json:"provider"`
 	Model          string               `json:"model"`

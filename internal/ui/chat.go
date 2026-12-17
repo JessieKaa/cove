@@ -1643,7 +1643,7 @@ func (a *App) renderNewThreadCanvas(pal components.Palette, pane *ChatPane, tab 
 							workDir := repo.Path
 							switch effectiveMode {
 							case NewSessionQuick:
-								workDir = ""
+								workDir = a.effectiveWorkDir(nil)
 							case NewSessionExistingWorktree:
 								workDir = tab.TargetWorktreePath
 							}

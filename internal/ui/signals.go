@@ -57,33 +57,36 @@ type appSignals struct {
 	diffLayout   *ui.Signal[int]
 
 	// Settings controls.
-	settingsSearch    *ui.Signal[string]
-	settingsSection   *ui.Signal[int]
-	externalEditor    *ui.Signal[int]
-	themeSeg          *ui.Signal[int]
-	densitySeg        *ui.Signal[int]
-	backgroundRuns    *ui.Signal[bool]
-	preventSleep      *ui.Signal[bool]
-	autoUpdateOn      *ui.Signal[bool]
-	mobileSyncOn      *ui.Signal[bool]
-	showHookOutput    *ui.Signal[bool]
-	tuiEnabled        *ui.Signal[bool]
-	compactDensity    *ui.Signal[bool]
-	runSetupScript    *ui.Signal[bool]
-	tmuxPersist       *ui.Signal[bool]
-	notifyApproval    *ui.Signal[bool]
-	notifyComplete    *ui.Signal[bool]
-	disableAutoUpdate *ui.Signal[bool]
-	mobileSyncEnabled *ui.Signal[bool]
-	customSyncURL     *ui.Signal[string]
-	relayURL          *ui.Signal[string]
-	relaySecret       *ui.Signal[string]
-	workspaceName     *ui.Signal[string]
-	worktreeRoot      *ui.Signal[string]
-	defaultBaseBranch *ui.Signal[string]
-	hookPort          *ui.Signal[string]
-	extSyncOrcaPath   *ui.Signal[string]
-	extSyncT3CodePath *ui.Signal[string]
+	settingsSearch        *ui.Signal[string]
+	settingsSection       *ui.Signal[int]
+	defaultSessionMode    *ui.Signal[int]
+	externalEditor        *ui.Signal[int]
+	externalEditorCommand *ui.Signal[string]
+	themeSeg              *ui.Signal[int]
+	densitySeg            *ui.Signal[int]
+	backgroundRuns        *ui.Signal[bool]
+	preventSleep          *ui.Signal[bool]
+	autoUpdateOn          *ui.Signal[bool]
+	mobileSyncOn          *ui.Signal[bool]
+	showHookOutput        *ui.Signal[bool]
+	tuiEnabled            *ui.Signal[bool]
+	compactDensity        *ui.Signal[bool]
+	runSetupScript        *ui.Signal[bool]
+	tmuxPersist           *ui.Signal[bool]
+	notifyApproval        *ui.Signal[bool]
+	notifyComplete        *ui.Signal[bool]
+	disableAutoUpdate     *ui.Signal[bool]
+	mobileSyncEnabled     *ui.Signal[bool]
+	customSyncURL         *ui.Signal[string]
+	relayURL              *ui.Signal[string]
+	relaySecret           *ui.Signal[string]
+	workspaceName         *ui.Signal[string]
+	worktreeRoot          *ui.Signal[string]
+	quickChatDir          *ui.Signal[string]
+	defaultBaseBranch     *ui.Signal[string]
+	hookPort              *ui.Signal[string]
+	extSyncOrcaPath       *ui.Signal[string]
+	extSyncT3CodePath     *ui.Signal[string]
 
 	// Modals, command palette, and floating pickers.
 	cmdPaletteOpen          *ui.Signal[bool]
@@ -157,7 +160,9 @@ func (a *App) ensureSignals() {
 
 	a.sig.settingsSearch = ui.NewSignal(a.SettingsSearch)
 	a.sig.settingsSection = ui.NewSignal(a.SettingsSection)
-	a.sig.externalEditor = ui.NewSignal(a.ExternalEditor)
+	a.sig.defaultSessionMode = ui.NewSignal(int(a.defaultSessionMode()))
+	a.sig.externalEditor = ui.NewSignal(a.editorOption())
+	a.sig.externalEditorCommand = ui.NewSignal(a.ExternalEditor.Command)
 	a.sig.themeSeg = ui.NewSignal(themeModeToSegment(a.ThemeMode))
 	a.sig.densitySeg = ui.NewSignal(boolToInt(a.CompactDensity))
 	a.sig.backgroundRuns = ui.NewSignal(a.BackgroundRuns)
@@ -178,6 +183,7 @@ func (a *App) ensureSignals() {
 	a.sig.relaySecret = ui.NewSignal(a.RelaySecret)
 	a.sig.workspaceName = ui.NewSignal(a.WorkspaceName)
 	a.sig.worktreeRoot = ui.NewSignal(a.WorktreeRoot)
+	a.sig.quickChatDir = ui.NewSignal(a.QuickChatDir)
 	a.sig.defaultBaseBranch = ui.NewSignal(a.DefaultBaseBranch)
 	a.sig.hookPort = ui.NewSignal(a.HookPort)
 	a.sig.extSyncOrcaPath = ui.NewSignal(a.ExternalSyncOrcaPath)
@@ -572,7 +578,9 @@ func (a *App) syncScalarSignalsScope(syncAllMessages bool) {
 
 	setIfDiff(a.sig.settingsSearch, a.SettingsSearch)
 	setIfDiff(a.sig.settingsSection, a.SettingsSection)
-	setIfDiff(a.sig.externalEditor, a.ExternalEditor)
+	setIfDiff(a.sig.defaultSessionMode, int(a.defaultSessionMode()))
+	setIfDiff(a.sig.externalEditor, a.editorOption())
+	setIfDiff(a.sig.externalEditorCommand, a.ExternalEditor.Command)
 	setIfDiff(a.sig.themeSeg, themeModeToSegment(a.ThemeMode))
 	setIfDiff(a.sig.densitySeg, boolToInt(a.CompactDensity))
 	setIfDiff(a.sig.backgroundRuns, a.BackgroundRuns)
@@ -593,6 +601,7 @@ func (a *App) syncScalarSignalsScope(syncAllMessages bool) {
 	setIfDiff(a.sig.relaySecret, a.RelaySecret)
 	setIfDiff(a.sig.workspaceName, a.WorkspaceName)
 	setIfDiff(a.sig.worktreeRoot, a.WorktreeRoot)
+	setIfDiff(a.sig.quickChatDir, a.QuickChatDir)
 	setIfDiff(a.sig.defaultBaseBranch, a.DefaultBaseBranch)
 	setIfDiff(a.sig.hookPort, a.HookPort)
 	setIfDiff(a.sig.extSyncOrcaPath, a.ExternalSyncOrcaPath)
@@ -834,7 +843,6 @@ func (a *App) bindFieldEffects(c *ui.Context) {
 	ui.Effect(func() { a.DiffLayout = a.sig.diffLayout.Get() })
 	ui.Effect(func() { a.SettingsSearch = a.sig.settingsSearch.Get() })
 	ui.Effect(func() { a.SettingsSection = a.sig.settingsSection.Get() })
-	ui.Effect(func() { a.ExternalEditor = a.sig.externalEditor.Get() })
 	ui.Effect(func() { a.CompactDensity = a.sig.compactDensity.Get() })
 	ui.Effect(func() { a.RunSetupScript = a.sig.runSetupScript.Get() })
 	ui.Effect(func() { a.TmuxPersist = a.sig.tmuxPersist.Get() })

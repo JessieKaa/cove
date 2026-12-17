@@ -151,6 +151,7 @@ type SavedThread struct {
 	Branch       string            `json:"branch,omitempty"`
 	BaseBranch   string            `json:"base_branch,omitempty"`
 	WorktreePath string            `json:"worktree_path,omitempty"`
+	QuickDir     string            `json:"quick_dir,omitempty"`
 	Workspace    string            `json:"workspace,omitempty"` // "", "worktree", "main", "quick"
 	Provider     string            `json:"provider"`
 	ModelID      string            `json:"model_id,omitempty"`
@@ -246,41 +247,44 @@ type SavedSidebar struct {
 
 // Preferences stores Cove's first-launch and workspace settings.
 type Preferences struct {
-	Onboarded         bool              `json:"onboarded"`
-	Locale            string            `json:"locale"` // "" = follow system, "en", "zh-Hans"
-	HistoryChecked    map[string]bool   `json:"history_checked,omitempty"`
-	EnabledAgents     []string          `json:"enabled_agents"`
-	QuotaAgents       []string          `json:"quota_agents,omitempty"`
-	LastProvider      string            `json:"last_provider,omitempty"`
-	DefaultModels     map[string]string `json:"default_models,omitempty"`
-	DefaultEfforts    map[string]string `json:"default_efforts,omitempty"`
-	DefaultModes      map[string]string `json:"default_modes,omitempty"`
-	LastBaseBranches  map[string]string `json:"last_base_branches,omitempty"`
-	Repos             []SavedRepo       `json:"repos,omitempty"`
-	Threads           []SavedThread     `json:"threads,omitempty"`
-	ChatLayout        *SavedPane        `json:"chat_layout,omitempty"`
-	Sidebar           SavedSidebar      `json:"sidebar,omitzero"`
-	WorkspaceName     string            `json:"workspace_name,omitempty"`
-	ExternalEditor    int               `json:"external_editor,omitempty"` // 0 VS Code, 1 Cursor, 2 Zed
-	ThemeMode         int               `json:"theme_mode,omitempty"`      // 0 System, 1 Light, 2 Dark
-	CompactDensity    bool              `json:"compact_density,omitempty"`
-	DiffLayout        int               `json:"diff_layout,omitempty"` // 0 Unified, 1 Split
-	FontSize          int               `json:"font_size,omitempty"`   // base body size in DIPs
-	UIFont            string            `json:"ui_font,omitempty"`     // "" = default UI font stack
-	MonoFont          string            `json:"mono_font,omitempty"`   // "" = default monospace font stack
-	WorktreeRoot      string            `json:"worktree_root,omitempty"`
-	BaseBranch        string            `json:"base_branch,omitempty"`
-	RunSetupScript    bool              `json:"run_setup_script"`
-	TmuxPersist       bool              `json:"tmux_persist"`
-	NotifyApproval    bool              `json:"notify_approval"`
-	NotifyComplete    bool              `json:"notify_complete"`
-	HookPort          string            `json:"hook_port,omitempty"`
-	HideHookOutput    bool              `json:"hide_hook_output,omitempty"`
-	DisableAutoUpdate bool              `json:"disable_auto_update,omitempty"`
-	SkippedVersion    string            `json:"skipped_version,omitempty"`
-	BackgroundRuns    *bool             `json:"background_runs_enabled,omitempty"`
-	PreventSleep      bool              `json:"prevent_sleep,omitempty"`
-	MobileSyncEnabled *bool             `json:"mobile_sync_enabled,omitempty"`
+	Onboarded            bool              `json:"onboarded"`
+	Locale               string            `json:"locale"` // "" = follow system, "en", "zh-Hans"
+	HistoryChecked       map[string]bool   `json:"history_checked,omitempty"`
+	EnabledAgents        []string          `json:"enabled_agents"`
+	QuotaAgents          []string          `json:"quota_agents,omitempty"`
+	LastProvider         string            `json:"last_provider,omitempty"`
+	DefaultModels        map[string]string `json:"default_models,omitempty"`
+	DefaultEfforts       map[string]string `json:"default_efforts,omitempty"`
+	DefaultModes         map[string]string `json:"default_modes,omitempty"`
+	LastBaseBranches     map[string]string `json:"last_base_branches,omitempty"`
+	Repos                []SavedRepo       `json:"repos,omitempty"`
+	Threads              []SavedThread     `json:"threads,omitempty"`
+	ChatLayout           *SavedPane        `json:"chat_layout,omitempty"`
+	Sidebar              SavedSidebar      `json:"sidebar,omitzero"`
+	WorkspaceName        string            `json:"workspace_name,omitempty"`
+	ExternalEditor       int               `json:"external_editor,omitempty"` // Legacy 0 VS Code, 1 Cursor, 2 Zed
+	ExternalEditorConfig *EditorConfig     `json:"external_editor_config,omitempty"`
+	ThemeMode            int               `json:"theme_mode,omitempty"` // 0 System, 1 Light, 2 Dark
+	CompactDensity       bool              `json:"compact_density,omitempty"`
+	DiffLayout           int               `json:"diff_layout,omitempty"` // 0 Unified, 1 Split
+	FontSize             int               `json:"font_size,omitempty"`   // base body size in DIPs
+	UIFont               string            `json:"ui_font,omitempty"`     // "" = default UI font stack
+	MonoFont             string            `json:"mono_font,omitempty"`   // "" = default monospace font stack
+	WorktreeRoot         string            `json:"worktree_root,omitempty"`
+	QuickChatDir         string            `json:"quick_chat_dir,omitempty"`
+	DefaultSessionMode   string            `json:"default_session_mode,omitempty"`
+	BaseBranch           string            `json:"base_branch,omitempty"`
+	RunSetupScript       bool              `json:"run_setup_script"`
+	TmuxPersist          bool              `json:"tmux_persist"`
+	NotifyApproval       bool              `json:"notify_approval"`
+	NotifyComplete       bool              `json:"notify_complete"`
+	HookPort             string            `json:"hook_port,omitempty"`
+	HideHookOutput       bool              `json:"hide_hook_output,omitempty"`
+	DisableAutoUpdate    bool              `json:"disable_auto_update,omitempty"`
+	SkippedVersion       string            `json:"skipped_version,omitempty"`
+	BackgroundRuns       *bool             `json:"background_runs_enabled,omitempty"`
+	PreventSleep         bool              `json:"prevent_sleep,omitempty"`
+	MobileSyncEnabled    *bool             `json:"mobile_sync_enabled,omitempty"`
 	// MobileSyncNetwork selects the URL embedded in the pairing QR code:
 	// "" auto-prefers Relay -> Custom -> Tailscale -> LAN,
 	// "relay", "custom", "tailscale", or "lan" pins the corresponding route.

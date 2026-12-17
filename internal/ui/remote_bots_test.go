@@ -377,7 +377,7 @@ func TestRemoteBotsMarkdownIsolatesLocalFilesystemAndWorkspace(t *testing.T) {
 			var openedURLs []string
 			var openedEditor []string
 			app.openURLFunc = func(u string) { openedURLs = append(openedURLs, u) }
-			app.openEditorFileFunc = func(_ int, path string, _, _ int) { openedEditor = append(openedEditor, path) }
+			app.openEditorFileFunc = func(path string, _, _ int) { openedEditor = append(openedEditor, path) }
 
 			fileURI := "file://" + filepath.ToSlash(localFile)
 			msgText := strings.Join([]string{

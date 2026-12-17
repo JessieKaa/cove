@@ -460,6 +460,7 @@ type Thread struct {
 	Branch            string
 	BaseBranch        string
 	WorktreePath      string
+	QuickDir          string
 	Workspace         WorkspaceMode
 	Provider          Provider
 	ModelID           string

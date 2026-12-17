@@ -1327,48 +1327,14 @@ func OpenInEditor(editorIdx int, path string) error {
 // OpenFileInEditor opens path in VS Code (0), Cursor (1), or Zed (2), jumping
 // directly to line/col when line > 0.
 func OpenFileInEditor(editorIdx int, path string, line, col int) error {
-	target := expandHome(path)
-	var cli, appName string
+	preset := "vscode"
 	switch editorIdx {
 	case 1:
-		cli, appName = "cursor", "Cursor"
+		preset = "cursor"
 	case 2:
-		cli, appName = "zed", "Zed"
-	default:
-		cli, appName = "code", "Visual Studio Code"
+		preset = "zed"
 	}
-	var args []string
-	if line > 0 {
-		loc := fmt.Sprintf("%s:%d", target, line)
-		if col > 0 {
-			loc = fmt.Sprintf("%s:%d:%d", target, line, col)
-		}
-		if editorIdx == 2 {
-			args = []string{loc}
-		} else {
-			args = []string{"--goto", loc}
-		}
-	} else {
-		args = []string{target}
-	}
-	if bin, err := exec.LookPath(cli); err == nil {
-		cmd := exec.Command(bin, args...)
-		process.HideConsoleWindow(cmd)
-		return startDetached(cmd)
-	}
-	if runtime.GOOS == "windows" {
-		for _, ext := range []string{".cmd", ".exe"} {
-			if bin, err := exec.LookPath(cli + ext); err == nil {
-				cmd := exec.Command(bin, args...)
-				process.HideConsoleWindow(cmd)
-				return startDetached(cmd)
-			}
-		}
-	}
-	if runtime.GOOS == "darwin" {
-		return startDetached(exec.Command("open", "-a", appName, target))
-	}
-	return fmt.Errorf("editor CLI %q not found in PATH", cli)
+	return OpenFileWithEditor(EditorSpec{Preset: preset}, path, line, col)
 }
 
 func startDetached(cmd *exec.Cmd) error {

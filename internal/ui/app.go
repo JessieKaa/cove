@@ -149,23 +149,25 @@ type App struct {
 	PrefsPath      string
 
 	// Settings page state & user preferences.
-	ShowSettings      bool
-	SettingsSection   int
-	SettingsSearch    string
-	WorkspaceName     string
-	ExternalEditor    int // 0 VS Code, 1 Cursor, 2 Zed
-	CompactDensity    bool
-	WorktreeRoot      string
-	DefaultBaseBranch string
-	RunSetupScript    bool
-	TmuxPersist       bool
-	NotifyApproval    bool
-	NotifyComplete    bool
-	HookPort          string
-	HideHookOutput    bool
-	BackgroundRuns    bool
-	PreventSleep      bool
-	MobileSyncEnabled bool
+	ShowSettings       bool
+	SettingsSection    int
+	SettingsSearch     string
+	WorkspaceName      string
+	ExternalEditor     config.EditorConfig
+	CompactDensity     bool
+	WorktreeRoot       string
+	QuickChatDir       string
+	DefaultSessionMode string
+	DefaultBaseBranch  string
+	RunSetupScript     bool
+	TmuxPersist        bool
+	NotifyApproval     bool
+	NotifyComplete     bool
+	HookPort           string
+	HideHookOutput     bool
+	BackgroundRuns     bool
+	PreventSleep       bool
+	MobileSyncEnabled  bool
 	// MobileSyncNetwork is "" (auto: relay -> custom -> tailscale -> lan), "relay", "custom", "tailscale", or "lan".
 	MobileSyncNetwork string
 	MobileQRModalOpen bool
@@ -228,7 +230,7 @@ type App struct {
 	renderingThread       *Thread
 	renderingWorktreePath string
 	renderingMDOpts       *markdown.Options
-	openEditorFileFunc    func(editorIdx int, path string, line, col int)
+	openEditorFileFunc    func(path string, line, col int)
 	revealFileFunc        func(path string)
 	notifyFunc            func(mygo.NotificationOptions)
 	MarkdownOpts          markdown.Options
@@ -315,6 +317,7 @@ func NewApp() *App {
 				ActiveTab: 0,
 			},
 		},
+		ExternalEditor:         config.EditorConfig{Mode: config.EditorModePreset, Preset: config.EditorPresetVSCode},
 		FocusedPane:            0,
 		SidebarWidth:           defaultSidebarWidth,
 		DiffWidth:              410,
@@ -375,6 +378,7 @@ func NewApp() *App {
 		WorkspaceName:         "Cove Workspace",
 		FontSize:              config.DefaultFontSize,
 		WorktreeRoot:          "~/.worktrees",
+		DefaultSessionMode:    config.SessionModeWorktree,
 		DefaultBaseBranch:     "main",
 		RunSetupScript:        true,
 		NotifyApproval:        true,
@@ -398,7 +402,7 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 	a.OnboardingStep = 0
 	a.LocaleOverride = p.Locale
 	a.WorkspaceName = p.WorkspaceName
-	a.ExternalEditor = p.ExternalEditor
+	a.ExternalEditor = config.ResolveExternalEditor(p)
 	a.ThemeMode = p.ThemeMode
 	a.CompactDensity = p.CompactDensity
 	a.SidebarHidden = p.Sidebar.Hidden
@@ -416,6 +420,8 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 	a.UIFont = strings.TrimSpace(p.UIFont)
 	a.MonoFont = strings.TrimSpace(p.MonoFont)
 	a.WorktreeRoot = p.WorktreeRoot
+	a.QuickChatDir = strings.TrimSpace(p.QuickChatDir)
+	a.DefaultSessionMode = config.NormalizeSessionMode(p.DefaultSessionMode)
 	a.DefaultBaseBranch = p.BaseBranch
 	a.RunSetupScript = p.RunSetupScript
 	a.TmuxPersist = p.TmuxPersist
@@ -730,6 +736,7 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 				Branch:       st.Branch,
 				BaseBranch:   st.BaseBranch,
 				WorktreePath: st.WorktreePath,
+				QuickDir:     st.QuickDir,
 				Workspace:    wsMode,
 				Provider:     prov,
 				ModelID:      st.ModelID,
@@ -1206,6 +1213,7 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 		}
 		return
 	}
+	cfg := config.NormalizeEditorConfig(a.ExternalEditor)
 	var enabled, quotaAgents []string
 	for _, m := range availableModels {
 		if a.EnabledAgents[m.Provider] {
@@ -1298,6 +1306,7 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 			Branch:       th.Branch,
 			BaseBranch:   th.BaseBranch,
 			WorktreePath: th.WorktreePath,
+			QuickDir:     th.QuickDir,
 			Workspace:    string(th.workspaceMode()),
 			Provider:     string(th.Provider),
 			ModelID:      th.ModelID,
@@ -1378,7 +1387,8 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 		ChatLayout:                  a.savePaneLayout(a.chatLayout, activeIDs),
 		Sidebar:                     sidebar,
 		WorkspaceName:               a.WorkspaceName,
-		ExternalEditor:              a.ExternalEditor,
+		ExternalEditor:              config.EditorPresetIndex(cfg.Preset),
+		ExternalEditorConfig:        &cfg,
 		ThemeMode:                   a.ThemeMode,
 		CompactDensity:              a.CompactDensity,
 		DiffLayout:                  a.DiffLayout,
@@ -1386,6 +1396,8 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 		UIFont:                      strings.TrimSpace(a.UIFont),
 		MonoFont:                    strings.TrimSpace(a.MonoFont),
 		WorktreeRoot:                a.WorktreeRoot,
+		QuickChatDir:                strings.TrimSpace(a.QuickChatDir),
+		DefaultSessionMode:          config.NormalizeSessionMode(a.DefaultSessionMode),
 		BaseBranch:                  a.DefaultBaseBranch,
 		RunSetupScript:              a.RunSetupScript,
 		TmuxPersist:                 a.TmuxPersist,
@@ -3473,6 +3485,11 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 
 	// Case 0: Lightweight conversation without a repository or Git worktree.
 	if effectiveMode == NewSessionQuick {
+		quickDir, err := config.ResolveQuickChatDir("", a.QuickChatDir)
+		if err != nil {
+			a.toast(a.tf("toast.quickChatDirInvalid", map[string]any{"err": err.Error()}))
+			return
+		}
 		isDemo := a.Runner == nil && a.hasOnlyDemoRepos()
 		a.rememberModelSelection(model.Provider, modelID, effort, !isDemo)
 		a.rememberModeSelection(model.Provider, mode, !isDemo)
@@ -3484,6 +3501,7 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 			ID:          id,
 			Title:       title,
 			Workspace:   WorkspaceQuick,
+			QuickDir:    quickDir,
 			Provider:    model.Provider,
 			ModelID:     modelID,
 			Effort:      effort,

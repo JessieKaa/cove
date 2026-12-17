@@ -166,10 +166,10 @@ func (a *App) openMarkdownLinkFrom(pane *ChatPane, th *Thread, rawURL string) {
 
 func (a *App) openLocalFileInEditor(path string, line, col int) {
 	if a.openEditorFileFunc != nil {
-		a.openEditorFileFunc(a.ExternalEditor, path, line, col)
+		a.openEditorFileFunc(path, line, col)
 		return
 	}
-	if err := git.OpenFileInEditor(a.ExternalEditor, path, line, col); err != nil {
+	if err := git.OpenFileWithEditor(a.editorSpec(), path, line, col); err != nil {
 		a.openExternalURL(path)
 	}
 }

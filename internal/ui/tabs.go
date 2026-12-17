@@ -451,10 +451,10 @@ func (a *App) openThreadInPane(p *ChatPane, threadID string) {
 
 func (a *App) newBlankTab() *ChatTab {
 	prov := a.preferredAgent(a.selectableAgents()).Provider
-	mode := NewSessionWorktree
+	mode := a.defaultSessionMode()
 	if len(a.Repos) == 0 {
 		mode = NewSessionQuick
-	} else if a.Repos[0].NonGit {
+	} else if a.Repos[0].NonGit && mode != NewSessionQuick {
 		mode = NewSessionMainRepo
 	}
 	tab := &ChatTab{
@@ -465,8 +465,22 @@ func (a *App) newBlankTab() *ChatTab {
 		NewEffort:      a.defaultEffortFor(prov),
 		NewMode:        a.defaultModeFor(prov),
 	}
-	if len(a.Repos) > 0 && !a.Repos[0].NonGit {
-		tab.NewBranchIdx = a.preferredBranchIndex(a.Repos[0])
+	if mode == NewSessionExistingWorktree {
+		tab.NewSessionMode = NewSessionWorktree
+		for i, repo := range a.Repos {
+			if repo.NonGit {
+				continue
+			}
+			if len(a.existingWorktreesForRepo(repo.ID)) > 0 {
+				tab.NewRepoIdx = i
+				tab.NewSessionMode = NewSessionExistingWorktree
+				a.syncExistingWorktreeTarget(tab, repo)
+				break
+			}
+		}
+	}
+	if len(a.Repos) > 0 && !a.Repos[tab.NewRepoIdx].NonGit {
+		tab.NewBranchIdx = a.preferredBranchIndex(a.Repos[tab.NewRepoIdx])
 	}
 	return tab
 }
@@ -485,6 +499,9 @@ func (tab *ChatTab) clearWorktreeTarget() {
 func (a *App) openBlankTabInMode(p *ChatPane, mode NewSessionMode) *ChatTab {
 	tab := a.openBlankTab(p)
 	tab.NewSessionMode = mode
+	if mode != NewSessionExistingWorktree {
+		tab.clearWorktreeTarget()
+	}
 	return tab
 }
 

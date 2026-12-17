@@ -411,7 +411,7 @@ func TestRichLinksIconsMenusRefsAndUserBubble(t *testing.T) {
 		app.openURLFunc = func(u string) {
 			openedURLs = append(openedURLs, u)
 		}
-		app.openEditorFileFunc = func(_ int, p string, line, _ int) {
+		app.openEditorFileFunc = func(p string, line, _ int) {
 			openedEditorPath = p
 			openedEditorLine = line
 		}
@@ -555,7 +555,7 @@ func TestMarkdownFileLinksPreviewTextAndOpenBinaryExternally(t *testing.T) {
 	th.Files = nil
 	var external []string
 	app.openURLFunc = func(path string) { external = append(external, path) }
-	app.openEditorFileFunc = func(_ int, path string, _, _ int) { external = append(external, path) }
+	app.openEditorFileFunc = func(path string, _, _ int) { external = append(external, path) }
 
 	for _, tc := range []struct {
 		name, disk, want string
@@ -702,7 +702,7 @@ func TestMarkdownFileLinkUsesItsPaneWorktree(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	app.openEditorFileFunc = func(_ int, path string, _, _ int) {
+	app.openEditorFileFunc = func(path string, _, _ int) {
 		t.Errorf("file link launched an external editor for %q", path)
 	}
 	linkRect := trackMarkdownLink(app, "notes.txt")

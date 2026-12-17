@@ -11,6 +11,7 @@ import (
 	"cove/internal/i18n"
 	"cove/internal/remote"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -302,6 +303,7 @@ func (a *App) renderSettingsGeneral(pal components.Palette, q string) bool {
 	c := ui.Current()
 	nameTitle, nameDesc := a.t("settings.general.workspaceName"), a.t("settings.general.workspaceNameDesc")
 	langTitle, langDesc := a.t("settings.general.language"), a.t("settings.general.languageDesc")
+	modeTitle, modeDesc := a.t("settings.general.defaultSessionMode"), a.t("settings.general.defaultSessionModeDesc")
 	edTitle, edDesc := a.t("settings.general.editor"), a.t("settings.general.editorDesc")
 	backgroundTitle, backgroundDesc := a.t("settings.general.backgroundRuns"), a.t("settings.general.backgroundRunsDesc")
 	sleepTitle, sleepDesc := a.t("settings.general.preventSleep"), a.t("settings.general.preventSleepDesc")
@@ -312,13 +314,14 @@ func (a *App) renderSettingsGeneral(pal components.Palette, q string) bool {
 
 	showName := matchesQuery(q, nameTitle, nameDesc)
 	showLang := matchesQuery(q, langTitle, langDesc, "english", "中文", "简体", "繁體", "日本語", "한국어", "español", "français", "deutsch", "language", "locale")
-	showEd := matchesQuery(q, edTitle, edDesc, "vscode", "cursor", "zed")
+	showMode := matchesQuery(q, modeTitle, modeDesc, "session", "new", "worktree", "existing", "main", "quick", "default", "新建", "默认", "会话", "方式")
+	showEd := matchesQuery(q, edTitle, edDesc, a.t("settings.general.editorCommand"), a.t("settings.general.editorCommandDesc"), a.t("settings.general.editorCustom"), "vscode", "cursor", "zed", "custom", "command", "program", "editor", "自定义", "命令")
 	showBackground := a.background.client != nil && matchesQuery(q, backgroundTitle, backgroundDesc, "background", "quit")
 	showSleep := matchesQuery(q, sleepTitle, sleepDesc, "sleep", "awake")
 	showUpd := matchesQuery(q, updTitle, updDesc, "update", "version", "release", "更新", "版本")
 	showAutoUpd := matchesQuery(q, autoUpdTitle, autoUpdDesc, "update", "auto", "更新")
 	showOb := matchesQuery(q, obTitle, obDesc, "onboarding", "wizard")
-	if !showName && !showLang && !showEd && !showBackground && !showSleep && !showUpd && !showAutoUpd && !showOb {
+	if !showName && !showLang && !showMode && !showEd && !showBackground && !showSleep && !showUpd && !showAutoUpd && !showOb {
 		return false
 	}
 
@@ -377,16 +380,38 @@ func (a *App) renderSettingsGeneral(pal components.Palette, q string) bool {
 			})
 		}
 
-		if showEd {
-			components.SettingRow(pal, edTitle, edDesc, func() {
-				ui.Watch(a.sig.externalEditor.Get, func(v, _ int) {
-					if a.ExternalEditor != v {
-						a.ExternalEditor = v
-						a.savePreferences()
-					}
-				})
-				components.Segmented(pal, a.sig.externalEditor, false, "VS Code", "Cursor", "Zed")
+		if showMode {
+			components.SettingRow(pal, modeTitle, modeDesc, func() {})
+			ui.Watch(a.sig.defaultSessionMode.Get, func(v, _ int) {
+				mode := sessionModePreference(NewSessionMode(v))
+				if a.defaultSessionMode() != sessionModeFromPreference(mode) {
+					a.DefaultSessionMode = mode
+					a.savePreferences()
+					a.markSettings()
+				}
 			})
+			ui.Box().Style(s.Padding(8, 0, 16, 0)).Children(func() {
+				components.Segmented(pal, a.sig.defaultSessionMode, true,
+					a.t("blank.modeNewWorktree"), a.t("blank.modeExistingWorktree"),
+					a.t("blank.modeMainRepo"), a.t("blank.modeQuickChat"))
+			})
+		}
+
+		if showEd {
+			components.SettingRow(pal, edTitle, edDesc, func() {})
+			ui.Watch(a.sig.externalEditor.Get, func(v, _ int) { a.selectEditor(v) })
+			ui.Box().Style(s.Padding(8, 0, 16, 0)).Children(func() {
+				components.Segmented(pal, a.sig.externalEditor, true, "VS Code", "Cursor", "Zed", a.t("settings.general.editorCustom"))
+			})
+			if a.sig.externalEditor.Get() == 3 {
+				components.SettingRow(pal, a.t("settings.general.editorCommand"), a.t("settings.general.editorCommandDesc"), func() {})
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(8, 0, 16, 0)).Children(func() {
+					ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+						components.TextField(pal, "set-editor-command", a.sig.externalEditorCommand, a.t("settings.general.editorCommandPlaceholder")).OnSubmit(a.submitEditorCommand)
+					})
+					components.GhostButton(pal, a.t("settings.general.editorBrowse"), icons.folder, pal.TextMuted, false).Key("set-editor-browse").OnClick(a.pickEditorProgram)
+				})
+			}
 		}
 
 		if showBackground {
@@ -1822,7 +1847,39 @@ func (a *App) claudeHookSnippet() string {
 }`
 }
 
+func (a *App) setQuickChatDir(input string) bool {
+	input = strings.TrimSpace(input)
+	if input != "" {
+		if _, err := config.ResolveQuickChatDir("", input); err != nil {
+			a.toast(a.tf("toast.quickChatDirInvalid", map[string]any{"err": err.Error()}))
+			a.sig.quickChatDir.Set(a.QuickChatDir)
+			return false
+		}
+	}
+	a.QuickChatDir = input
+	a.sig.quickChatDir.Set(input)
+	a.savePreferences()
+	a.markSettings()
+	return true
+}
+
+func (a *App) pickQuickChatDir() {
+	if a.Win == nil {
+		return
+	}
+	title := a.t("settings.chat.quickDir")
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.Win, Title: title, Directory: true})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		a.runOnUI(func() { a.setQuickChatDir(paths[0]) })
+	}()
+}
+
 func (a *App) renderSettingsChat(pal components.Palette, q string) bool {
+	dirT, dirD := a.t("settings.chat.quickDir"), a.t("settings.chat.quickDirDesc")
+	sDir := matchesQuery(q, dirT, dirD, "quick", "chat", "cwd", "directory", "folder", "目录", "对话")
 	shT, shD := a.t("settings.chat.showHookOutput"), a.t("settings.chat.showHookOutputDesc")
 	tuiT, tuiD := a.t("settings.chat.tui"), a.t("settings.chat.tuiDesc")
 
@@ -1830,13 +1887,26 @@ func (a *App) renderSettingsChat(pal components.Palette, q string) bool {
 	sTUI := matchesQuery(q, tuiT, tuiD, "tui", "cli", "interactive", "terminal", "终端", "交互")
 	_, piInstalled := a.isCLIInstalled(ProviderPi)
 	showPi := (piInstalled || a.EnabledAgents[ProviderPi] || (a.activeThread() != nil && a.activeThread().Provider == ProviderPi)) && matchesQuery(q, a.t("pi.mcp.title"), a.t("pi.mcp.desc"), "mcp", "pi", "terminal", "cli", "工具")
-	if !sSh && !sTUI && !showPi {
+	if !sSh && !sTUI && !showPi && !sDir {
 		return false
 	}
 
 	ui.Column().Key("sec-chat").Style(s.Width(s.Fill)).Children(func() {
 		renderSettingsSectionHeader(pal, a.t("settings.nav.chat"), a.t("settings.chat.subtitle"))
 
+		if sDir {
+			components.SettingRow(pal, dirT, dirD, func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+					ui.Box().Style(s.Width(200)).Children(func() {
+						components.TextField(pal, "set-quick-dir", a.sig.quickChatDir, a.t("settings.chat.quickDirPlaceholder")).OnSubmit(func() {
+							a.setQuickChatDir(a.sig.quickChatDir.Peek())
+						})
+					})
+					components.GhostButton(pal, a.t("settings.chat.quickDirChoose"), icons.folder, pal.TextMuted, false).Key("set-quick-dir-pick").OnClick(a.pickQuickChatDir)
+					components.GhostButton(pal, a.t("settings.chat.quickDirClear"), nil, pal.TextMuted, false).Key("set-quick-dir-clear").OnClick(func() { a.setQuickChatDir("") })
+				})
+			})
+		}
 		if showPi {
 			a.renderPiMCP(pal)
 		}

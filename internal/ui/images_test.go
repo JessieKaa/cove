@@ -236,7 +236,7 @@ func TestParseLocalFileRefAndCodeLinkPreview(t *testing.T) {
 		t.Fatalf("expected non-file identifier sync.Mutex not to become a CodeLink")
 	}
 
-	app.openEditorFileFunc = func(_ int, path string, _, _ int) {
+	app.openEditorFileFunc = func(path string, _, _ int) {
 		t.Errorf("code link launched an external editor for %q", path)
 	}
 	app.openMarkdownLink(dest)

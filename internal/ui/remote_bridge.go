@@ -17,6 +17,7 @@ import (
 
 	"cove/internal/agent"
 	"cove/internal/bots"
+	"cove/internal/config"
 	"cove/internal/core"
 	"cove/internal/git"
 	"cove/internal/remote"
@@ -1026,6 +1027,7 @@ func (d *desktopRemoteAdapter) convertThreadWithDiffsLocked(th *Thread, repoName
 		Branch:         th.Branch,
 		BaseBranch:     th.BaseBranch,
 		WorktreePath:   th.WorktreePath,
+		QuickDir:       th.QuickDir,
 		Workspace:      ws,
 		Provider:       string(th.Provider),
 		Model:          model,
@@ -1523,6 +1525,7 @@ func (d *desktopRemoteAdapter) CreateThread(ctx context.Context, in core.CreateT
 
 	var (
 		wtPath     string
+		quickDir   string
 		branch     string
 		baseBranch string
 		wsMode     WorkspaceMode
@@ -1530,6 +1533,15 @@ func (d *desktopRemoteAdapter) CreateThread(ctx context.Context, in core.CreateT
 	)
 	switch {
 	case mode == "quick":
+		var configured string
+		if err := d.app.runOnUISync(ctx, false, func() { configured = d.app.QuickChatDir }); err != nil {
+			return core.Thread{}, err
+		}
+		var err error
+		quickDir, err = config.ResolveQuickChatDir("", configured)
+		if err != nil {
+			return core.Thread{}, fmt.Errorf("invalid quick chat directory: %w", err)
+		}
 		wsMode = WorkspaceQuick
 		branch = "quick"
 		baseBranch = "main"
@@ -1610,6 +1622,7 @@ func (d *desktopRemoteAdapter) CreateThread(ctx context.Context, in core.CreateT
 			Branch:       branch,
 			BaseBranch:   baseBranch,
 			WorktreePath: wtPath,
+			QuickDir:     quickDir,
 			Workspace:    wsMode,
 			Provider:     prov,
 			ModelLabel:   modelLabel,

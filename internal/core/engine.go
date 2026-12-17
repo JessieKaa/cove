@@ -521,12 +521,23 @@ func (e *Engine) ThreadByID(id string) (Thread, error) {
 func (e *Engine) CreateThread(ctx context.Context, in CreateThreadInput) (Thread, error) {
 	provider := NormalizeProvider(in.Provider)
 	workspaceMode := strings.TrimSpace(in.WorkspaceMode)
+	customPath := strings.TrimSpace(in.RepoPath)
 	if workspaceMode == "" {
-		workspaceMode = "worktree"
+		e.mu.RLock()
+		workspaceMode = config.NormalizeSessionMode(e.prefs.DefaultSessionMode)
+		e.mu.RUnlock()
+		switch workspaceMode {
+		case config.SessionModeExistingWorktree:
+			// CreateThreadInput has no existing-worktree path; create a worktree instead.
+			workspaceMode = config.SessionModeWorktree
+		case config.SessionModeMain:
+			if customPath == "" && in.RepoName == "" {
+				workspaceMode = config.SessionModeQuick
+			}
+		}
 	}
 
 	var targetRepo *Repo
-	customPath := strings.TrimSpace(in.RepoPath)
 	if workspaceMode != "quick" && customPath != "" {
 		expanded := expandHomeDir(customPath)
 		if reg, err := e.RegisterRepo(ctx, expanded); err == nil {
@@ -557,7 +568,17 @@ func (e *Engine) CreateThread(ctx context.Context, in CreateThreadInput) (Thread
 	}
 	wtRoot := e.prefs.WorktreeRoot
 	runSetup := e.prefs.RunSetupScript
+	quickDefault := e.prefs.QuickChatDir
 	e.mu.RUnlock()
+
+	quickDir := ""
+	if workspaceMode == "quick" {
+		var err error
+		quickDir, err = config.ResolveQuickChatDir("", quickDefault)
+		if err != nil {
+			return Thread{}, fmt.Errorf("resolve quick chat directory: %w", err)
+		}
+	}
 
 	if targetRepo == nil && workspaceMode != "quick" && in.RepoName != "" {
 		return Thread{}, ErrRepoNotFound
@@ -630,6 +651,7 @@ func (e *Engine) CreateThread(ctx context.Context, in CreateThreadInput) (Thread
 		Branch:         branch,
 		BaseBranch:     baseBranch,
 		WorktreePath:   worktreePath,
+		QuickDir:       quickDir,
 		Workspace:      workspaceMode,
 		Provider:       string(provider),
 		Model:          modelLabel,
@@ -759,8 +781,35 @@ func (e *Engine) sendMessage(ctx context.Context, threadID string, in SendMessag
 	return userMsg, e.startTurnLocked(ctx, th, userMsg, in, attachments)
 }
 
+// resolveTurnWorkDirLocked returns the execution directory for th, resolving
+// the quick chat default when the thread has no explicit snapshot yet.
+func (e *Engine) resolveTurnWorkDirLocked(th *Thread) (string, error) {
+	if th == nil {
+		return "", nil
+	}
+	isQuick := th.Workspace == "quick" || (th.Workspace == "" && th.RepoID == "" && strings.TrimSpace(th.WorktreePath) == "")
+	if !isQuick {
+		return th.WorktreePath, nil
+	}
+	dir, err := config.ResolveQuickChatDir(th.QuickDir, e.prefs.QuickChatDir)
+	if err != nil {
+		return "", fmt.Errorf("resolve quick chat directory: %w", err)
+	}
+	return dir, nil
+}
+
 // startTurnLocked reserves the turn before releasing e.mu so concurrent sends queue behind it.
 func (e *Engine) startTurnLocked(ctx context.Context, th *Thread, userMsg Message, in SendMessageInput, attachments []StagedAttachment) error {
+	worktreePath, err := e.resolveTurnWorkDirLocked(th)
+	if err != nil {
+		e.mu.Unlock()
+		return err
+	}
+	if th.Workspace == "quick" || (th.Workspace == "" && th.RepoID == "" && strings.TrimSpace(th.WorktreePath) == "") {
+		if th.QuickDir == "" {
+			th.QuickDir = worktreePath
+		}
+	}
 	threadID := th.ID
 	assistantID := "msg-" + randomHex(4)
 	assistantMsg := Message{
@@ -789,7 +838,7 @@ func (e *Engine) startTurnLocked(ctx context.Context, th *Thread, userMsg Messag
 	}
 	req := agent.RunRequest{
 		Provider:     provider,
-		WorktreePath: th.WorktreePath,
+		WorktreePath: worktreePath,
 		Prompt:       promptForAgent,
 		Images:       images,
 		Files:        files,
@@ -1549,6 +1598,14 @@ func (e *Engine) finishTurn(threadID string, run *activeRun) {
 	}
 	message.Questions = slices.DeleteFunc(slices.Clone(message.Questions), func(q Questionnaire) bool { return !q.Async || run.outcome != "" || advance })
 	th.UpdatedAt = time.Now().UTC()
+	var advanceErr error
+	if advance {
+		if _, err := e.resolveTurnWorkDirLocked(th); err != nil {
+			advance = false
+			advanceErr = err
+			th.Snippet = "执行失败: " + truncate(err.Error(), 48)
+		}
+	}
 	if advance {
 		next := th.queue[0]
 		th.queue = slices.Delete(th.queue, 0, 1)
@@ -1572,6 +1629,9 @@ func (e *Engine) finishTurn(threadID string, run *activeRun) {
 	}
 	// Refresh git diffs asynchronously after turn finishes.
 	_, _ = e.RefreshThreadDiffs(e.closeCtx, threadID)
+	if advanceErr != nil {
+		e.bus.Publish("thread.error", map[string]any{"thread_id": threadID, "error": advanceErr.Error()})
+	}
 
 	e.bus.Publish("thread.finished", map[string]any{
 		"thread_id": thSnap.ID,
@@ -1712,6 +1772,7 @@ func (e *Engine) hydrateFromPreferences(p config.Preferences) {
 			Branch:         branchName,
 			BaseBranch:     firstNonEmptyStr(st.BaseBranch, "main"),
 			WorktreePath:   st.WorktreePath,
+			QuickDir:       st.QuickDir,
 			Workspace:      st.Workspace,
 			Provider:       st.Provider,
 			Model:          modelName,
@@ -1793,6 +1854,7 @@ func (e *Engine) persistLocked() {
 		item.Branch = t.Branch
 		item.BaseBranch = t.BaseBranch
 		item.WorktreePath = t.WorktreePath
+		item.QuickDir = t.QuickDir
 		item.Workspace = t.Workspace
 		item.Provider = t.Provider
 		item.ModelID = t.ModelID

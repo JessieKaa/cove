@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"cove/internal/agent"
+	"cove/internal/config"
 	"cove/internal/git"
 	"cove/internal/i18n"
 	"cove/internal/process"
@@ -633,6 +634,7 @@ func (a *App) handlePickedDirectory(info git.RepoInfo) {
 	} else {
 		tab.NewSessionMode = NewSessionWorktree
 		tab.NewBranchIdx = a.preferredBranchIndex(repo)
+		tab.clearWorktreeTarget()
 	}
 }
 
@@ -957,14 +959,20 @@ func (a *App) launchAgentTurn(th *Thread, msg *Message, prompt string) {
 }
 
 // effectiveWorkDir returns the directory on disk where th's agent CLI or
-// terminal should execute. Quick chats have no repo/worktree path and default
-// to the user's home directory so Finder-launched .app bundles never run in "/".
+// terminal should execute. Quick chats use their saved directory, the configured
+// default, or the user's home directory, in that order.
 func (a *App) effectiveWorkDir(th *Thread) string {
 	if th != nil && th.ImportedDir != nil {
 		return *th.ImportedDir
 	}
 	if th != nil && strings.TrimSpace(th.WorktreePath) != "" {
 		return expandHome(th.WorktreePath)
+	}
+	if th != nil && strings.TrimSpace(th.QuickDir) != "" {
+		return config.ExpandHomePath(strings.TrimSpace(th.QuickDir))
+	}
+	if dir := strings.TrimSpace(a.QuickChatDir); dir != "" {
+		return config.ExpandHomePath(dir)
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		return home
@@ -2373,7 +2381,7 @@ func (a *App) openThreadInIDE(th *Thread) {
 	if th == nil || th.IsDemo || !th.hasWorkspaceDir() {
 		return
 	}
-	if err := git.OpenInEditor(a.ExternalEditor, th.WorktreePath); err != nil {
+	if err := git.OpenPathWithEditor(a.editorSpec(), th.WorktreePath); err != nil {
 		a.toast(a.tf("toast.editorError", map[string]any{"err": err.Error()}))
 	}
 }

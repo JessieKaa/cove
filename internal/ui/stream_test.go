@@ -1731,7 +1731,7 @@ func TestToolFileImageClickOpensLightboxAndNonImageOpensEditorOrOS(t *testing.T)
 	a, tester := newHeadlessApp(true, "zh-Hans")
 	var openedEditorPath string
 	var openedEditorLine int
-	a.openEditorFileFunc = func(_ int, p string, line, _ int) {
+	a.openEditorFileFunc = func(p string, line, _ int) {
 		openedEditorPath = p
 		openedEditorLine = line
 	}
