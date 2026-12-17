@@ -4,6 +4,13 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.42.1 (2026-12-17)
+
+Changes since `v0.42.0`.
+
+- fix(bots): preserve interleaved worklog order and add bottom collapse control (#288)
+- fix(bots): apply tool update metadata so OpenCode worklog shows commands (#287)
+
 ## v0.42.0 (2026-12-17)
 
 Changes since `v0.41.0`.
