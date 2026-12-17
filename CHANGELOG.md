@@ -4,6 +4,21 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.42.1-fork (2026-12-17)
+
+Changes since `v0.42.1`.
+
+- fix(agent): canonicalize Pi trust paths across symlinks
+- feat(release): support -fork release tags
+- fix(ui): reconcile Doubao model label with upstream helper
+- Add opt-in subprocess resource probe
+- fix(doubao): avoid injecting Cove thread env into Doubao TUI
+- feat(doubao): add desktop account login, stale-thread guard and effort UI
+- ui: add initial Doubao provider registration
+- feat(doubao): add agent runtime and ACP integration
+- feat: session defaults, external editor, and Doubao integration design
+- feat(pi): complete Pi RPC adaptation, lifecycle, MCP panel and model scope
+
 ## v0.42.1 (2026-12-17)
 
 Changes since `v0.42.0`.

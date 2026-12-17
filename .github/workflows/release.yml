@@ -24,7 +24,7 @@ env:
 jobs:
   verify:
     name: Verify Before Release
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
@@ -57,89 +57,6 @@ jobs:
         run: |
           go vet ./...
           go test -count=1 ./...
-
-  build-macos:
-    name: Package macOS (${{ matrix.arch }})
-    needs: verify
-    runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        arch:
-          - arm64
-          - amd64
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Import Apple Developer ID certificate (if configured)
-        id: import_cert
-        env:
-          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "${MACOS_CERTIFICATE_P12}" || -z "${APPLE_SIGNING_IDENTITY}" ]]; then
-            echo "No Developer ID certificate secrets set; falling back to ad-hoc signing."
-            exit 0
-          fi
-
-          KEYCHAIN_PATH="${RUNNER_TEMP}/cove-signing.keychain-db"
-          KEYCHAIN_PASS="$(uuidgen)"
-          CERT_PATH="${RUNNER_TEMP}/developer-id.p12"
-
-          printf '%s' "${MACOS_CERTIFICATE_P12}" | base64 --decode > "${CERT_PATH}"
-          security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
-          security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
-          security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
-          security import "${CERT_PATH}" \
-            -P "${MACOS_CERTIFICATE_PASSWORD}" \
-            -A -t cert -f pkcs12 \
-            -k "${KEYCHAIN_PATH}"
-          security set-key-partition-list \
-            -S apple-tool:,apple:,codesign: \
-            -s -k "${KEYCHAIN_PASS}" \
-            "${KEYCHAIN_PATH}"
-          security list-keychains -d user -s "${KEYCHAIN_PATH}" $(security list-keychains -d user | tr -d '"')
-          rm -f "${CERT_PATH}"
-          echo "keychain=${KEYCHAIN_PATH}" >> "${GITHUB_OUTPUT}"
-
-      - name: Build, sign, and notarize macOS .app, .dmg, and .zip
-        env:
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: |
-          chmod +x scripts/package-macos.sh
-          ./scripts/package-macos.sh "${{ needs.verify.outputs.tag }}" "${{ matrix.arch }}" dist
-
-      - name: Clean up temporary signing keychain
-        if: always() && steps.import_cert.outputs.keychain != ''
-        shell: bash
-        run: |
-          security delete-keychain "${{ steps.import_cert.outputs.keychain }}" || true
-          rm -f "${RUNNER_TEMP}/developer-id.p12"
-
-      - name: Upload macOS release artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: cove-macos-${{ matrix.arch }}
-          path: |
-            dist/*.dmg
-            dist/*.zip
-          if-no-files-found: error
 
   build-linux:
     name: Package Linux (${{ matrix.arch }})
@@ -272,7 +189,7 @@ jobs:
           mkdir -p dist
           LDFLAGS="-s -w -X main.version=${TAG}"
 
-          for target in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64 windows/arm64; do
+          for target in linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
             GOOS="${target%/*}"
             GOARCH="${target#*/}"
             STAGE="$(mktemp -d)"
@@ -307,7 +224,6 @@ jobs:
     name: Publish GitHub Release
     needs:
       - verify
-      - build-macos
       - build-linux
       - build-windows
       - build-serve
