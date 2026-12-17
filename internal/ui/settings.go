@@ -1351,7 +1351,7 @@ func (a *App) renderSettingsAgents(pal components.Palette, q string) bool {
 						})
 						ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 							ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-								ui.Text(m.Name).Style(s.FontSize(13), s.FontWeight(components.WeightMedium), s.TextColor(pal.Text), s.SingleLine(true))
+								ui.Text(providerDisplayName(m.Provider)).Style(s.FontSize(13), s.FontWeight(components.WeightMedium), s.TextColor(pal.Text), s.SingleLine(true))
 								ui.Box().Style(s.Padding(1, 6), s.Radius(components.RadiusPill), s.Background(pal.SurfaceMuted), s.BorderWidth(1), s.BorderColor(pal.BorderSubtle), s.NoShrink(true)).Children(func() {
 									ui.Text(m.CLI).Style(s.Font(pal.EffectiveMonoFont()), s.FontSize(11), s.TextColor(pal.TextMuted), s.SingleLine(true))
 								})
@@ -1395,6 +1395,9 @@ func (a *App) renderSettingsAgents(pal components.Palette, q string) bool {
 					ui.Row().Style(s.Width(s.Fill), s.Padding(0, 0, 0, 44), s.Align(s.Center)).Children(func() {
 						a.renderHistoryImportAction(pal, prov)
 					})
+				}
+				if prov == ProviderDoubao && installed {
+					a.renderDoubaoAccount(pal)
 				}
 				a.renderAgentQuota(pal, m, installed)
 			})

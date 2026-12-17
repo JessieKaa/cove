@@ -218,6 +218,11 @@ func (a *App) modelDisplayLabel(p Provider, modelID, effort string) (baseLabel, 
 
 func (a *App) modelDisplayLabelFromChoices(choices []agent.ModelChoice, modelID, effort string) (baseLabel, effortLabel string) {
 	if strings.TrimSpace(modelID) == "" {
+		if p == ProviderDoubao {
+			if models := a.modelsForProvider(p); len(models) > 0 && models[0].ID != "" {
+				return models[0].Label, a.localizedEffortLabel(models[0].DefaultEffort, models[0].DefaultEffort)
+			}
+		}
 		return a.t("model.default"), ""
 	}
 	for _, m := range choices {
@@ -244,10 +249,13 @@ func (a *App) composerModelLabel(p Provider, modelID, effort string, compact boo
 		}
 		return provName
 	}
-	if strings.TrimSpace(modelID) == "" {
+	if strings.TrimSpace(modelID) == "" && p != ProviderDoubao {
 		return provName
 	}
 	baseLbl, effLbl := a.modelDisplayLabel(p, modelID, effort)
+	if modelID == "" && baseLbl == a.t("model.default") {
+		return provName
+	}
 	name := baseLbl
 	if !strings.HasPrefix(strings.ToLower(name), strings.ToLower(provName)) && p != ProviderAntigravity && p != ProviderOpenCode && p != ProviderHermes && p != ProviderZCode && p != ProviderPi && p != ProviderMiMoCode && p != ProviderKimi && p != ProviderDSH && p != ProviderDroid {
 		name = provName + " · " + name
@@ -885,6 +893,9 @@ func (a *App) openSettingsModelPicker(prov Provider, anchor ui.Rect) {
 // and thinking effort without disturbing LastProvider, and syncs open blank
 // tabs that were still tracking the previous default for that agent.
 func (a *App) setDefaultModelForProvider(prov Provider, modelID, effort string) {
+	if prov == ProviderDoubao {
+		effort = clampDoubaoModelEffort(a.modelsForWorkspace(prov, ""), modelID, effort)
+	}
 	if prov == "" {
 		return
 	}
@@ -965,6 +976,9 @@ func (a *App) settingsDefaultModelDisplay(pal components.Palette, prov Provider)
 func (a *App) applyPickedModel(prov Provider, modelID, effort string) {
 	modelID = strings.TrimSpace(modelID)
 	effort = strings.TrimSpace(effort)
+	if prov == ProviderDoubao {
+		effort = clampDoubaoModelEffort(a.modelsForWorkspace(prov, a.ModelPicker.workDir), modelID, effort)
+	}
 	if a.DefaultModels == nil {
 		a.DefaultModels = map[Provider]string{}
 	}
@@ -1067,7 +1081,7 @@ func (t *Thread) canFork() bool {
 	}
 	// Only offer a fork when the integration can create an independent child session.
 	switch t.Provider {
-	case ProviderCursor, ProviderCopilot, ProviderQwen, ProviderKiro, ProviderCline:
+	case ProviderCursor, ProviderCopilot, ProviderQwen, ProviderKiro, ProviderCline, ProviderDoubao:
 		return false
 	}
 	return true
@@ -1077,6 +1091,9 @@ func (t *Thread) canFork() bool {
 // with src's SessionID and ForkPending=true so the next turn forks the session
 // (via Claude --fork-session, Codex thread/fork, or ACP session/fork).
 func (a *App) forkThreadToNewTab(pane *ChatPane, src *Thread) *Thread {
+	if a.blockStaleDoubao(src) {
+		return nil
+	}
 	if !src.canFork() {
 		return nil
 	}
@@ -1852,6 +1869,9 @@ func (a *App) renderModelChoiceList(
 				idx := i
 				choice := ch
 				matched, matchedEffort := choice.MatchesModel(activeModelID, activeEffort)
+				if viewingProv == ProviderDoubao && activeModelID == "" && i == 0 && choice.ID != "" {
+					matched, matchedEffort = true, choice.DefaultEffort
+				}
 				selected := viewingProv == activeProv && matched
 				hasEfforts := len(choice.Efforts) > 0
 				subOpen := a.ModelPicker.SubmenuIdx == idx
@@ -1989,6 +2009,9 @@ func (a *App) renderThinkingEffortSubmenu(
 	subX, subY = components.ClampPosition(subX, subY, subW, subH, 10, winBounds)
 
 	matched, matchedEffort := ch.MatchesModel(activeModelID, activeEffort)
+	if viewingProv == ProviderDoubao && activeModelID == "" && a.ModelPicker.SubmenuIdx == 0 && ch.ID != "" {
+		matched, matchedEffort = true, ch.DefaultEffort
+	}
 	isActiveGroup := viewingProv == activeProv && matched
 
 	components.MenuCard(pal, keyPrefix+"card", subX, subY, subW, zIndex).Style(s.Padding(8), s.Gap(4)).Children(func() {

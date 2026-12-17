@@ -98,15 +98,19 @@ type App struct {
 
 	// Per-provider selectable models (populated with defaults + live `agy models`)
 	// and user's last-picked provider, model, thinking effort, permission mode, and per-repo base branch.
-	ProviderModels   map[Provider][]agent.ModelChoice
-	modelCatalogs    map[modelCatalogKey]*modelCatalog
-	piLeaseThread    string
-	piMCP            piMCPViewState
-	LastProvider     Provider
-	DefaultModels    map[Provider]string
-	DefaultEfforts   map[Provider]string
-	DefaultModes     map[Provider]agent.PermissionMode
-	LastBaseBranches map[string]string
+	ProviderModels       map[Provider][]agent.ModelChoice
+	modelCatalogs        map[modelCatalogKey]*modelCatalog
+	doubao               doubaoAccountState
+	probeDoubaoAuthFunc  func(context.Context, string, bool) agent.DoubaoAuthStatus
+	startDoubaoLoginFunc func(context.Context, string) (doubaoLoginSession, error)
+	logoutDoubaoFunc     func(context.Context, string) error
+	piLeaseThread        string
+	piMCP                piMCPViewState
+	LastProvider         Provider
+	DefaultModels        map[Provider]string
+	DefaultEfforts       map[Provider]string
+	DefaultModes         map[Provider]agent.PermissionMode
+	LastBaseBranches     map[string]string
 
 	// ActiveThreadID tracks the thread reflected in the right Diff panel and
 	// highlighted in the sidebar.
@@ -1982,6 +1986,7 @@ func (a *App) Close() {
 }
 
 func (a *App) closeLocked() {
+	a.closeDoubaoAccount()
 	if ctl, ok := a.Runner.(agent.PiController); ok && a.piLeaseThread != "" {
 		ctl.PiSetLease(a.piLeaseThread, false)
 		a.piLeaseThread = ""
@@ -2888,6 +2893,9 @@ func (a *App) sendCheckedMessage(pane *ChatPane, tab *ChatTab) {
 	}
 	a.focusPane(pane)
 	t := a.threadByID(tab.ThreadID)
+	if a.blockStaleDoubao(t) {
+		return
+	}
 	if t != nil && t.worktreeMissing {
 		a.toast(a.t("chat.worktreeMissing"))
 		return
@@ -2935,6 +2943,9 @@ func (a *App) sendCheckedMessage(pane *ChatPane, tab *ChatTab) {
 }
 
 func (a *App) sendOrQueuePrompt(tab *ChatTab, t *Thread, text string, refs []string, atts []Attachment) {
+	if a.blockStaleDoubao(t) {
+		return
+	}
 	if busy, _ := threadActiveRun(t); busy {
 		if t.monitoringTasks() && a.continueWithTasks(tab, t, QueuedMessage{Text: text, QuotedRefs: refs, Attachments: atts}) {
 			return
@@ -2970,6 +2981,9 @@ func (a *App) publishQueue(t *Thread) {
 // immediately sends the composer draft as the next turn.
 func (a *App) steerMessageInTab(pane *ChatPane, tab *ChatTab) {
 	t := a.threadByID(tab.ThreadID)
+	if a.blockStaleDoubao(t) {
+		return
+	}
 	if tab.pendingSwitch != nil || tab.edit != nil || t != nil && agent.IsGoalCommand(agent.Provider(t.Provider), tab.ComposerInput) {
 		a.sendMessageInTab(pane, tab)
 		return
@@ -3008,6 +3022,9 @@ func (a *App) steerMessageInTab(pane *ChatPane, tab *ChatTab) {
 }
 
 func (a *App) steerQueuedMessage(pane *ChatPane, tab *ChatTab, t *Thread, idx int) bool {
+	if a.blockStaleDoubao(t) {
+		return false
+	}
 	c := a.uiCtx
 	if t == nil || idx < 0 || idx >= len(t.Queue) || !a.checkAgentCLI(t.Provider) {
 		return false
@@ -3212,6 +3229,9 @@ func (a *App) dispatchPromptToThread(tab *ChatTab, t *Thread, text string, refs 
 }
 
 func (a *App) dispatchQueuedMessage(tab *ChatTab, t *Thread, msg QueuedMessage) {
+	if a.blockStaleDoubao(t) {
+		return
+	}
 	c := a.uiCtx
 	if t == nil {
 		return

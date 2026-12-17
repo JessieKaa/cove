@@ -93,6 +93,7 @@ func (a *App) renderTabContextMenu(pal components.Palette) {
 	a.renderNewWorktreeModal(pal)
 	a.renderFolderImportModal(pal)
 	a.renderMobileQRModal(pal)
+	a.renderDoubaoDialogs(pal)
 }
 
 func (a *App) renderTabMenuOverlay(pal components.Palette) {

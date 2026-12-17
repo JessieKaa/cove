@@ -981,6 +981,9 @@ func (a *App) effectiveWorkDir(th *Thread) string {
 }
 
 func (a *App) launchAgentTurnWithImages(th *Thread, msg *Message, prompt string, images []string, files ...[]string) {
+	if a.blockStaleDoubao(th) {
+		return
+	}
 	if th != nil && th.Provider == ProviderPi {
 		a.syncPiLease()
 	}
@@ -2611,6 +2614,9 @@ func (th *Thread) needsTUISession() bool {
 // ensureAgentTUI launches (or restarts) the interactive CLI TUI inside a
 // dedicated libghostty-vt PTY for th, resuming th.SessionID when present.
 func (a *App) ensureAgentTUI(th *Thread, restart bool) {
+	if a.blockStaleDoubao(th) {
+		return
+	}
 	if !a.TUIEnabled {
 		return
 	}

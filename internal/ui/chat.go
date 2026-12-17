@@ -4154,6 +4154,12 @@ func (a *App) renderComposer(pal components.Palette, pane *ChatPane, tab *ChatTa
 				ui.Dynamic(func() {
 					a.trackChat(&t.turnRev)
 					_ = a.sig.locale.Get()
+					if t.doubaoStale {
+						ui.Row().Key("doubao-stale-"+pane.ID+"-"+tab.ID).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
+							ui.Text(a.t("doubao.stale")).Style(style.FontSize(12), style.TextColor(pal.Warning))
+							components.GhostButton(pal, a.t("doubao.newSession"), nil, pal.Text, false).OnClick(func() { a.newDoubaoTab() })
+						})
+					}
 					isRunning, _ := threadActiveRun(t)
 					ui.Dynamic(func() {
 						trackRev(&t.goalRev)

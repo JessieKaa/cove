@@ -453,6 +453,7 @@ type Thread struct {
 	HandoffSource     string
 	HandoffGoal       string
 	cacheGeneration   string
+	doubaoStale       bool // Runtime-only: never resume this session after account changes.
 	Unread            bool
 	manualUnread      bool // Runtime-only: true when explicitly marked unread by the user.
 	ID                string
