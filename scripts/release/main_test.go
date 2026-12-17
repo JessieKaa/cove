@@ -51,6 +51,14 @@ func TestParseArgs(t *testing.T) {
 			},
 		},
 		{
+			name: "fork tag",
+			args: []string{"v0.42.1-fork"},
+			want: options{
+				tag:  "v0.42.1-fork",
+				date: "2026-12-12",
+			},
+		},
+		{
 			name:    "missing tag",
 			args:    []string{"--dry-run"},
 			wantErr: true,

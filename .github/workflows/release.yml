@@ -41,7 +41,7 @@ jobs:
           # v*.*.* releases and ship exclusively via .github/workflows/release-mobile.yml.
           TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
-          if [[ "${TAG}" == *-* ]]; then
+          if [[ "${TAG}" =~ -(alpha|beta|rc)(\.|$) ]]; then
             echo "prerelease=true" >> "${GITHUB_OUTPUT}"
           else
             echo "prerelease=false" >> "${GITHUB_OUTPUT}"

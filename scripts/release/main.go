@@ -93,7 +93,7 @@ func parseArgs(args []string, now func() time.Time) (options, error) {
 	}
 	opts.tag = posArgs[0]
 	if !releasenotes.ValidTag(opts.tag) {
-		return options{}, fmt.Errorf("invalid release tag %q (expected vX.Y.Z, ios-vX.Y.Z, android-vX.Y.Z, or mobile-vX.Y.Z, with optional -alpha.N/-beta.N/-rc.N)", opts.tag)
+		return options{}, fmt.Errorf("invalid release tag %q (expected vX.Y.Z, ios-vX.Y.Z, android-vX.Y.Z, or mobile-vX.Y.Z, with optional -alpha.N/-beta.N/-rc.N or -fork)", opts.tag)
 	}
 	if _, err := time.Parse("2006-01-02", opts.date); err != nil {
 		return options{}, fmt.Errorf("invalid --date %q (expected YYYY-MM-DD)", opts.date)

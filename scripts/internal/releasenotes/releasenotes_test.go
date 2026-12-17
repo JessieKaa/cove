@@ -10,7 +10,7 @@ import (
 
 func TestPreviousTag(t *testing.T) {
 	tags := []string{
-		"v8.1.1", "v8.1.9", "v8.1.10", "v8.2.0-rc.2", "v8.2.0", "v8.3.0",
+		"v8.1.1", "v8.1.9", "v8.1.10", "v8.2.0-rc.2", "v8.2.0", "v8.3.0", "v8.4.0", "v8.4.0-fork",
 		"ios-v8.1.0", "ios-v8.2.0-beta.2", "ios-v8.2.0-beta.10",
 		"android-v8.0.0", "android-v8.1.5", "android-v8.2.0-rc.1",
 		"mobile-v8.1.1", "mobile-v8.1.7-invalid.1",
@@ -18,6 +18,7 @@ func TestPreviousTag(t *testing.T) {
 	tests := []struct{ name, track, tag, want string }{
 		{"desktop stable", "desktop", "v8.2.0", "v8.1.10"},
 		{"desktop preview", "desktop", "v8.2.0-rc.3", "v8.2.0-rc.2"},
+		{"desktop fork follows base version", "desktop", "v8.4.0-fork", "v8.4.0"},
 		{"iOS beta numbers", "ios", "ios-v8.2.0-beta.11", "ios-v8.2.0-beta.10"},
 		{"Android skips other platforms and previews", "android", "android-v8.2.0", "android-v8.1.5"},
 		{"combined iOS baseline", "ios", "mobile-v8.2.0", "mobile-v8.1.1"},

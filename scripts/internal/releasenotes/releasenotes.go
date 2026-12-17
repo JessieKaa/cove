@@ -9,7 +9,7 @@ import (
 	"cove/internal/updater"
 )
 
-var releaseVersion = regexp.MustCompile(`^v\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$`)
+var releaseVersion = regexp.MustCompile(`^v\d+\.\d+\.\d+(-((alpha|beta|rc)\.\d+|fork))?$`)
 
 // ValidTag reports whether tag matches a supported Cove release tag
 // (v*, ios-v*, android-v*, or mobile-v*).
