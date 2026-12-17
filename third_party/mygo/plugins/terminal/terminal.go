@@ -208,10 +208,14 @@ type Options struct {
 	// ends, when it rings the bell, and when it asks for a desktop
 	// notification (OSC 9, OSC 777). Calls to the terminal are safe in
 	// them.
-	OnTitle  func(title string)
-	OnExit   func(code int)
-	OnBell   func()
-	OnNotify func(title, body string)
+	// OnProcessStarted is called on a goroutine once a PTY process starts,
+	// before it is reaped, with its PID. It is not called for Conn-backed
+	// terminals or failed launches.
+	OnProcessStarted func(pid int)
+	OnTitle          func(title string)
+	OnExit           func(code int)
+	OnBell           func()
+	OnNotify         func(title, body string)
 	// OnPasteStatus tells how a paste goes that a program reads itself
 	// (mode 5522, see PasteData), on a goroutine of the terminal: offered,
 	// then sending as the program reads, then sent; or not taken when the
@@ -761,6 +765,12 @@ func (t *Terminal) start(o *pty.Options) {
 		t.mu.Unlock()
 		proc.Close()
 		t.finish()
+		go func() {
+			if t.opts.OnProcessStarted != nil {
+				t.opts.OnProcessStarted(proc.Pid())
+			}
+			_, _ = proc.Wait()
+		}()
 		return
 	}
 	t.proc, t.src = proc, proc
@@ -770,6 +780,9 @@ func (t *Terminal) start(o *pty.Options) {
 	}
 	t.mu.Unlock()
 	go func() {
+		if t.opts.OnProcessStarted != nil {
+			t.opts.OnProcessStarted(proc.Pid())
+		}
 		code, _ := proc.Wait()
 		t.code.Store(int64(code))
 		// What the program wrote before exiting is still to be read; then

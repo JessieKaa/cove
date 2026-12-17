@@ -343,6 +343,7 @@ func main() {
 		app.EnableLiveRuntime()
 		app.ResumeBackgroundRuns()
 		app.StartResidentWorkspace()
+		app.StartProcStats()
 		app.StartAutoUpdateCheck()
 		app.StartAutoAgentUpdateCheck()
 		app.StartQuotaPolling()

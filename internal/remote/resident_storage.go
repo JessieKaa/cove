@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/hashicorp/yamux"
 
 	"cove/internal/config"
+	"cove/internal/procstats"
 )
 
 // The reverse direction of the private session carries storage requests. The
@@ -30,6 +32,22 @@ func (h *resident) serveStorage(session *yamux.Session) {
 			return
 		}
 		writeJSON(w, http.StatusOK, prefs)
+	})
+	mux.HandleFunc("GET /procstats", func(w http.ResponseWriter, r *http.Request) {
+		h.transition.Lock()
+		defer h.transition.Unlock()
+		if h.closed || h.session != session {
+			http.Error(w, "workspace disconnected", http.StatusConflict)
+			return
+		}
+		// A resident may have started before the desktop set its environment.
+		// This private request opts in until the current lease detaches.
+		if h.procStatsRelease == nil {
+			h.procStatsRelease = procstats.AcquireRemote()
+		}
+		snap := procstats.SnapshotCurrentAs(procstats.Default, "resident")
+		snap.Final = procstats.Default.DrainFinal()
+		writeJSON(w, http.StatusOK, snap)
 	})
 	mux.HandleFunc("PUT /preferences", func(w http.ResponseWriter, r *http.Request) {
 		var batch config.WorkspaceUpdate
@@ -73,6 +91,30 @@ func (l *DesktopLease) Load() (config.Preferences, error) {
 	var prefs config.Preferences
 	err = json.NewDecoder(resp.Body).Decode(&prefs)
 	return prefs, err
+}
+
+// ProcStats requests a private resident snapshot. An older resident returns
+// an error (normally 404), allowing the caller to retry without disrupting it.
+func (l *DesktopLease) ProcStats(ctx context.Context) (procstats.Snapshot, error) {
+	var snap procstats.Snapshot
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://core/procstats", nil)
+	if err != nil {
+		return snap, err
+	}
+	resp, err := l.storage.Do(req)
+	if err != nil {
+		return snap, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		status := resp.StatusCode
+		if err := checkDesktopResponse(resp, nil); err != nil {
+			return snap, fmt.Errorf("resident procstats unavailable: %w", err)
+		}
+		return snap, fmt.Errorf("resident procstats unavailable: HTTP %d", status)
+	}
+	defer resp.Body.Close()
+	err = json.NewDecoder(resp.Body).Decode(&snap)
+	return snap, err
 }
 
 func (l *DesktopLease) Save(batch config.WorkspaceUpdate) error {

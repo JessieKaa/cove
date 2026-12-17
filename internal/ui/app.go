@@ -86,6 +86,7 @@ type App struct {
 	checkResidentUpdateFunc func(context.Context) (remote.SyncStatus, error)
 	quitAppFunc             func()
 	closeOnce               sync.Once
+	procStatsOnce           sync.Once
 	openURLFunc             func(string)
 	probeConnectorCLIsFunc  func(context.Context, bots.ConnectorKind) []bots.ConnectorCLIStatus
 	attachmentDir           string
@@ -1939,7 +1940,10 @@ func (a *App) defaultOpenTerminal(dir string, env []string) (*terminal.Terminal,
 		// Never silently fall back to Cove's own process CWD when a worktree path is missing.
 		return nil, fmt.Errorf("worktree directory does not exist: %s", workDir)
 	}
+	started, exited := terminalProcCallbacks("terminal-tray")
 	return terminal.New(terminal.Options{
+		OnProcessStarted: started,
+		OnExit:           exited,
 		Dir:              workDir,
 		Env:              env,
 		Font:             terminal.Font{Family: a.EffectiveMonoFont()},
@@ -1956,7 +1960,10 @@ func (a *App) defaultOpenAgentTerminal(dir string, command []string, env []strin
 		// Never silently fall back to Cove's own process CWD when a worktree path is missing.
 		return nil, fmt.Errorf("worktree directory does not exist: %s", workDir)
 	}
+	started, exited := terminalProcCallbacks("agent-tui")
 	return terminal.New(terminal.Options{
+		OnProcessStarted: started,
+		OnExit:           exited,
 		Command:          command,
 		Dir:              workDir,
 		Env:              env,

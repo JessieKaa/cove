@@ -477,6 +477,7 @@ func startACPWithPool(
 	if err != nil {
 		return nil, err
 	}
+	cmd.statsLabels.Kind = "worker"
 	// The wrapped argv records the WSL distribution and Linux PATH. A warm
 	// worker belongs to the same executable, environment, and worktree.
 	sig := acpWorkerSignature(req.Provider, cmd.Path, cmd.Dir, cmd.Args, cfg.ExtraEnv)

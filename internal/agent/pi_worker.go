@@ -53,6 +53,7 @@ func spawnPiWorker(pool *piWorkerPool, key, bin string, req RunRequest) (*piWork
 	if err != nil {
 		return nil, err
 	}
+	cmd.statsLabels.Kind = "worker"
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"cove/internal/procstats"
 )
 
 // resolveCLICommand handles installs that need a runtime or a platform-specific launcher.
@@ -54,6 +56,7 @@ func newCLIProcess(req RunRequest, bin string, args, extraEnv []string) (*agentP
 		}
 	}
 	cmd := newAgentProcess(exec.Command(bin, args...))
+	cmd.statsLabels = procstats.Labels{Kind: "agent", Provider: string(req.Provider), ThreadID: req.ThreadID, Label: string(req.Provider)}
 	cmd.Dir = hostDir
 	var env []string
 	if req.HookURL != "" {

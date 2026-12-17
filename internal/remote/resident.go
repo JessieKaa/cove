@@ -46,13 +46,14 @@ type resident struct {
 	botsRunning     atomic.Bool
 	attached        atomic.Bool
 
-	stopRequested   chan struct{}
-	transition      sync.Mutex
-	closed          bool
-	session         *yamux.Session
-	workspaceClient *http.Client
-	released        chan struct{}
-	engine          *core.Engine
+	stopRequested    chan struct{}
+	transition       sync.Mutex
+	closed           bool
+	session          *yamux.Session
+	procStatsRelease func() // protected by transition
+	workspaceClient  *http.Client
+	released         chan struct{}
+	engine           *core.Engine
 
 	mu      sync.RWMutex
 	ctx     context.Context
@@ -282,6 +283,10 @@ func (h *resident) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *resident) close() {
 	h.transition.Lock()
 	h.closed = true
+	if h.procStatsRelease != nil {
+		h.procStatsRelease()
+		h.procStatsRelease = nil
+	}
 	h.attached.Store(false)
 	if h.session != nil {
 		h.session.Close()
@@ -369,6 +374,10 @@ func (h *resident) attach(w http.ResponseWriter, r *http.Request) {
 		defer h.transition.Unlock()
 		defer close(h.released)
 		h.session = nil
+		if h.procStatsRelease != nil {
+			h.procStatsRelease()
+			h.procStatsRelease = nil
+		}
 		h.attached.Store(false)
 		h.workspaceClient = nil
 		if !h.closed {
