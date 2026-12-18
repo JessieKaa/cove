@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -27,12 +28,18 @@ func TestSecureHistory(t *testing.T) {
 		if strings.Contains(string(b), "secretvalue") {
 			t.Fatal("secret persisted")
 		}
-		st, _ := os.Stat(name)
-		if st.Mode().Perm() != 0600 {
-			t.Fatal(st.Mode())
+		// Windows has no POSIX permission bits; Go reports 0666 there.
+		if runtime.GOOS != "windows" {
+			st, _ := os.Stat(name)
+			if st.Mode().Perm() != 0600 {
+				t.Fatal(st.Mode())
+			}
 		}
 	}
 	for _, name := range []string{dir, ThreadsDir(path)} {
+		if runtime.GOOS == "windows" {
+			continue
+		}
 		st, _ := os.Stat(name)
 		if st.Mode().Perm() != 0700 {
 			t.Fatal(st.Mode())

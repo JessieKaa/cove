@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,16 @@ func writePiScopeSettings(t *testing.T, path string, body string) {
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// piTrustJSON encodes trust keys so Windows backslashes stay valid JSON.
+func piTrustJSON(t *testing.T, key string) string {
+	t.Helper()
+	raw, err := json.Marshal(map[string]bool{key: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }
 
 func TestPiEnabledModelScopeFiltersCallerScope(t *testing.T) {
@@ -76,7 +87,7 @@ func TestPiEnabledModelScopeProjectOverrideAndTrust(t *testing.T) {
 	if got := filterPiModels(models, workdir); len(got) != 1 || got[0].Provider != "global" {
 		t.Fatalf("untrusted project must not override global: %+v", got)
 	}
-	writePiScopeSettings(t, filepath.Join(agentDir, "trust.json"), `{"`+workdir+`":true}`)
+	writePiScopeSettings(t, filepath.Join(agentDir, "trust.json"), piTrustJSON(t, workdir))
 	if got := filterPiModels(models, workdir); len(got) != 1 || got[0].Provider != "project" {
 		t.Fatalf("trusted project should override global: %+v", got)
 	}
@@ -95,11 +106,11 @@ func TestPiTrustedProjectCanonicalizesSymlinkedPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
-	writePiScopeSettings(t, filepath.Join(agentDir, "trust.json"), `{"`+aliasProject+`":true}`)
+	writePiScopeSettings(t, filepath.Join(agentDir, "trust.json"), piTrustJSON(t, aliasProject))
 	if !piTrustedProject(agentDir, realProject) {
 		t.Fatal("raw symlink trust key must match canonical workdir")
 	}
-	writePiScopeSettings(t, filepath.Join(agentDir, "trust.json"), `{"`+realProject+`":true}`)
+	writePiScopeSettings(t, filepath.Join(agentDir, "trust.json"), piTrustJSON(t, realProject))
 	if !piTrustedProject(agentDir, aliasProject) {
 		t.Fatal("canonical trust key must match symlinked workdir")
 	}

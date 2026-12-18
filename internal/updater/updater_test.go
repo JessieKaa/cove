@@ -18,6 +18,17 @@ import (
 	"testing"
 )
 
+// canonicalTempDir returns a symlink-free temp dir so archive staging checks
+// accept fixtures on macOS (/var symlink) and Windows short-name temp paths.
+func canonicalTempDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		return resolved
+	}
+	return dir
+}
+
 type localAssetTransport struct {
 	base   http.RoundTripper
 	server string
@@ -167,7 +178,7 @@ func TestCheckDownloadVerifyAndStageMacOSBundle(t *testing.T) {
 	}
 
 	var maxDownloaded int64
-	destDir := filepath.Join(t.TempDir(), "updates")
+	destDir := filepath.Join(canonicalTempDir(t), "updates")
 	archivePath, err := client.DownloadAndVerify(context.Background(), res.Release, destDir, func(downloaded, total int64) {
 		if downloaded > maxDownloaded {
 			maxDownloaded = downloaded
@@ -181,7 +192,7 @@ func TestCheckDownloadVerifyAndStageMacOSBundle(t *testing.T) {
 	}
 
 	// Stage for a simulated running .app bundle.
-	fakeExec := filepath.Join(t.TempDir(), "Cove.app", "Contents", "MacOS", "Cove")
+	fakeExec := filepath.Join(canonicalTempDir(t), "Cove.app", "Contents", "MacOS", "Cove")
 	staged, err := StageUpdate(archivePath, res.Release.Version, fakeExec)
 	if err != nil {
 		t.Fatalf("StageUpdate: %v", err)
@@ -257,14 +268,14 @@ func TestStageUpdateTarGzAndDetectAppBundle(t *testing.T) {
 		t.Fatalf("expected /usr/local/bin/cove not to be detected as .app bundle")
 	}
 
-	archiveDir := t.TempDir()
+	archiveDir := canonicalTempDir(t)
 	if err := os.Chmod(archiveDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	tarPath := filepath.Join(archiveDir, "Cove-v0.2.0-linux-amd64.tar.gz")
 	writeSyntheticTarGz(t, tarPath, "cove", "#!/bin/sh\necho ok\n")
 
-	fakeBin := filepath.Join(t.TempDir(), "cove")
+	fakeBin := filepath.Join(canonicalTempDir(t), "cove")
 	staged, err := StageUpdate(tarPath, "v0.2.0", fakeBin)
 	if err != nil {
 		t.Fatalf("StageUpdate tar.gz: %v", err)

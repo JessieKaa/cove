@@ -29,8 +29,12 @@ func TestLocalPath(t *testing.T) {
 	if err := os.WriteFile(file, []byte("x"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := ValidateLocalPath(file); err != nil || got != file {
-		t.Fatalf("%s %v", got, err)
+	want, err := filepath.EvalSymlinks(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ValidateLocalPath(file); err != nil || got != want {
+		t.Fatalf("%s %v (want %s)", got, err, want)
 	}
 	if _, err := ValidateLocalPath(file + "\x00"); err == nil {
 		t.Fatal("accepted NUL")

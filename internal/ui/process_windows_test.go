@@ -180,12 +180,6 @@ func TestWindowsBackgroundCommandsAreWindowless(t *testing.T) {
 		checkProbe(t, dir)
 	})
 
-	t.Run("external link", func(t *testing.T) {
-		copyProbe(t, "cmd.exe")
-		app := NewApp()
-		app.DisableLiveTerminal()
-		const url = "https://example.test/release"
-		app.openExternalURL(url)
-		checkProbe(t, "/c", "start", "", url)
-	})
+	// External links now open through ShellExecuteW (see open_system_windows.go)
+	// instead of spawning cmd.exe, so there is no console process to probe.
 }

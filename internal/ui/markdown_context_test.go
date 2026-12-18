@@ -22,10 +22,10 @@ func TestDetailsBlockPreservesOriginatingRenderContext(t *testing.T) {
 			app, tester := newHeadlessApp(dark, "en")
 			defer app.Close()
 			app.ShowDiff = false
-			activeWT := t.TempDir()
+			activeWT := canonicalTempDir(t)
 			app.activeThread().WorktreePath = activeWT
 
-			mgr, err := bots.NewManager(t.TempDir(), bots.NewMemorySecretStore())
+			mgr, err := bots.NewManager(canonicalTempDir(t), bots.NewMemorySecretStore())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -70,7 +70,7 @@ func TestDetailsBlockPreservesOriginatingRenderContext(t *testing.T) {
 				t.Fatalf("dark=%v: expected report.txt link inside expanded <details>", dark)
 			}
 			tester.ClickAt(markdownIconCenter(app, *linkRect))
-			want := filepath.Join(botHome, "report.txt")
+			want := resolvedTestPath(filepath.Join(botHome, "report.txt"))
 			if !slices.Equal(opened, []string{want}) || app.ShowDiff || app.PreviewFile != nil {
 				t.Fatalf("dark=%v: expected <details> link to open %q externally, got opened=%v showDiff=%v preview=%v", dark, want, opened, app.ShowDiff, app.PreviewFile != nil)
 			}
@@ -564,7 +564,7 @@ func TestDiffPanelMarkdownPreviewResolvesRelativeToFileDir(t *testing.T) {
 		app, tester := newHeadlessApp(dark, "en")
 		defer app.Close()
 
-		wt := t.TempDir()
+		wt := canonicalTempDir(t)
 		th := app.activeThread()
 		th.WorktreePath = wt
 		if repo := app.repoByID(th.RepoID); repo != nil {
@@ -625,7 +625,7 @@ func TestDiffPanelMarkdownPreviewResolvesRelativeToFileDir(t *testing.T) {
 		tester.ClickAt(markdownIconCenter(app, *setupLink))
 		tester.Frame()
 		got := app.activePreviewFile()
-		if got == nil || got.Path != "docs/setup.md" || got.PanelDiff.New.String() != setupContent {
+		if got == nil || got.Path != filepath.FromSlash("docs/setup.md") || got.PanelDiff.New.String() != setupContent {
 			t.Fatalf("dark=%v: expected docs/setup.md preview, got %+v", dark, got)
 		}
 

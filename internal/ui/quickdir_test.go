@@ -13,8 +13,10 @@ import (
 func TestQuickDirPrecedence(t *testing.T) {
 	a, _ := newHeadlessApp(false, "en")
 	defer a.Close()
-	home := t.TempDir()
+	home := canonicalTempDir(t)
 	t.Setenv("HOME", home)
+	// Go's os.UserHomeDir reads USERPROFILE on Windows.
+	t.Setenv("USERPROFILE", home)
 	a.QuickChatDir = " ~/default "
 	th := &Thread{QuickDir: "~/snapshot", WorktreePath: "~/worktree"}
 	check := func(want string) {

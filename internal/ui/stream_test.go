@@ -1713,7 +1713,7 @@ func TestClickingToolFileRowOpensRightDiffPanel(t *testing.T) {
 }
 
 func TestToolFileImageClickOpensLightboxAndNonImageOpensEditorOrOS(t *testing.T) {
-	dir := t.TempDir()
+	dir := canonicalTempDir(t)
 	shotDark := filepath.Join(dir, "shot_dark.png")
 	shotLight := filepath.Join(dir, "shot_light.png")
 	if err := os.WriteFile(shotDark, writeSyntheticPNGBytes(t, 48, 32), 0o644); err != nil {
@@ -1824,7 +1824,7 @@ func TestToolFileImageClickOpensLightboxAndNonImageOpensEditorOrOS(t *testing.T)
 		t.Fatalf("click code read row: %v", err)
 	}
 	pf := a.activePreviewFile()
-	if !a.ShowDiff || pf == nil || pf.Path != "internal/sample.go" || !pf.PanelDiff.ExpandUnchanged || len(th.Files) != origCount {
+	if !a.ShowDiff || pf == nil || pf.Path != filepath.FromSlash("internal/sample.go") || !pf.PanelDiff.ExpandUnchanged || len(th.Files) != origCount {
 		t.Fatalf("expected right panel read-only preview for internal/sample.go, got show=%v pf=%+v files=%d/%d",
 			a.ShowDiff, pf, len(th.Files), origCount)
 	}

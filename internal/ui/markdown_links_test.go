@@ -371,7 +371,7 @@ func markdownIconCenter(app *App, rect ui.Rect) ui.Point {
 }
 
 func TestRichLinksIconsMenusRefsAndUserBubble(t *testing.T) {
-	wt := t.TempDir()
+	wt := canonicalTempDir(t)
 	codeFile := filepath.Join(wt, "internal", "app.go")
 	if err := os.MkdirAll(filepath.Dir(codeFile), 0o755); err != nil {
 		t.Fatal(err)
@@ -488,7 +488,7 @@ func TestRichLinksIconsMenusRefsAndUserBubble(t *testing.T) {
 		tester.ClickAt(markdownIconCenter(app, fileIconRect))
 		tester.Frame()
 		pf := app.activePreviewFile()
-		if !app.ShowDiff || pf == nil || pf.Path != "internal/app.go" || pf.PanelDiff.New.String() != code || openedEditorPath != "" {
+		if !app.ShowDiff || pf == nil || pf.Path != filepath.FromSlash("internal/app.go") || pf.PanelDiff.New.String() != code || openedEditorPath != "" {
 			t.Fatalf("%s: clicking file link should preview internal/app.go, got panel=%v file=%+v external=%q", mode.name, app.ShowDiff, pf, openedEditorPath)
 		}
 		line, ok := pf.PanelDiff.SelectedLines()
@@ -547,7 +547,7 @@ func TestRichLinksIconsMenusRefsAndUserBubble(t *testing.T) {
 }
 
 func TestMarkdownFileLinksPreviewTextAndOpenBinaryExternally(t *testing.T) {
-	dir := t.TempDir()
+	dir := canonicalTempDir(t)
 	app, tester := newHeadlessApp(false, "en")
 	th := app.activeThread()
 	th.Workspace = WorkspaceQuick
@@ -605,8 +605,8 @@ func TestBotFileLinksUseMessageWorkdirWithoutOpeningChatPreview(t *testing.T) {
 		app, tester := newHeadlessApp(dark, "en")
 		defer app.Close()
 		app.ShowDiff = false
-		app.activeThread().WorktreePath = t.TempDir()
-		mgr, err := bots.NewManager(t.TempDir(), bots.NewMemorySecretStore())
+		app.activeThread().WorktreePath = canonicalTempDir(t)
+		mgr, err := bots.NewManager(canonicalTempDir(t), bots.NewMemorySecretStore())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -615,7 +615,7 @@ func TestBotFileLinksUseMessageWorkdirWithoutOpeningChatPreview(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		home, worktree := mgr.Store().BotDir(bot.Slug), t.TempDir()
+		home, worktree := resolvedTestPath(mgr.Store().BotDir(bot.Slug)), canonicalTempDir(t)
 		for _, dir := range []string{home, worktree, app.activeThread().WorktreePath} {
 			if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("example\n"), 0o600); err != nil {
 				t.Fatal(err)
