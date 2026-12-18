@@ -1,4 +1,6 @@
 {
+  "image.openBrowser": "Abrir en el navegador",
+  "image.dataHint": "Imagen incrustada no cargada; copie su origen del mensaje.",
   "doubao.unknown": "Estado desconocido",
   "doubao.checking": "Comprobando…",
   "doubao.signedIn": "Sesión iniciada",

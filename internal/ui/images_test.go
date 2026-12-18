@@ -1005,6 +1005,24 @@ func TestMarkdownRemoteImagesNeverFetch(t *testing.T) {
 	if n := requests.Load(); n != 0 {
 		t.Fatalf("render made %d requests", n)
 	}
+	var opened string
+	app.openURLFunc = func(s string) { opened = s }
+	if err := tester.Click("Open in browser"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if opened != "" || !app.linkConfirmOpen.Get() {
+		t.Fatal("image link bypassed confirmation")
+	}
+	if err := tester.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	if opened != server.URL+"/image.png" {
+		t.Fatalf("opened %q", opened)
+	}
+	if n := requests.Load(); n != 0 {
+		t.Fatalf("click made %d requests", n)
+	}
 	if _, err := app.loadMarkdownImageAt(server.URL+"/image.png", ""); err == nil {
 		t.Fatal("remote image accepted")
 	}

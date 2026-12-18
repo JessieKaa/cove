@@ -1,4 +1,6 @@
 {
+  "image.openBrowser": "Ouvrir dans le navigateur",
+  "image.dataHint": "Image intégrée non chargée ; copiez sa source depuis le message.",
   "doubao.unknown": "État inconnu",
   "doubao.checking": "Vérification…",
   "doubao.signedIn": "Connecté",
