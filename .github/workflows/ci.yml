@@ -8,6 +8,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      macos:
+        description: "Also build and test macOS"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -20,6 +26,8 @@ env:
   CGO_ENABLED: "0"
 
 jobs:
+  # macOS jobs are opt-in: dispatch with macos=true or set the
+  # BUILD_MACOS repository variable to "true".
   test:
     name: Build & Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -29,6 +37,39 @@ jobs:
         os:
           - ubuntu-latest
           - windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check formatting
+        shell: bash
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "${unformatted}" ]; then
+            echo "The following Go files are not gofmt-formatted:"
+            echo "${unformatted}"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Test
+        run: go test -count=1 ./...
+
+  test-macos:
+    name: Build & Test (macos-latest)
+    if: (github.event_name == 'workflow_dispatch' && inputs.macos) || vars.BUILD_MACOS == 'true'
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -70,6 +111,36 @@ jobs:
           - goos: linux
             goarch: arm64
           - goos: windows
+            goarch: amd64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Cross-compile desktop and headless binaries
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          go build -trimpath -o /dev/null .
+          go build -trimpath -o /dev/null ./cmd/cove-serve
+
+  cross-build-macos:
+    name: Cross-Compile (${{ matrix.goos }}/${{ matrix.goarch }})
+    if: (github.event_name == 'workflow_dispatch' && inputs.macos) || vars.BUILD_MACOS == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: darwin
+            goarch: arm64
+          - goos: darwin
             goarch: amd64
     steps:
       - name: Checkout
