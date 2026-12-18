@@ -102,14 +102,62 @@ stop_pidfile() {
   fi
 }
 
+workspace_background_dir() {
+  local prefs_dir
+  if [ -n "${COVE_PREFS_PATH:-}" ]; then
+    prefs_dir="$(dirname "${COVE_PREFS_PATH}")"
+  else
+    case "$(uname -s)" in
+      Darwin) prefs_dir="${HOME}/Library/Application Support/cove" ;;
+      *) prefs_dir="${XDG_CONFIG_HOME:-${HOME}/.config}/cove" ;;
+    esac
+  fi
+  printf '%s/background' "${prefs_dir}"
+}
+
+stop_existing_service() {
+  [ -x "${SERVER_BIN}" ] || return 0
+  if ! "${SERVER_BIN}" serve --status >/dev/null 2>&1; then
+    return 0
+  fi
+  log "Stopping existing Cove service on this workspace"
+  "${SERVER_BIN}" serve --stop >/dev/null 2>&1 || true
+  for ((i = 0; i < 30; i++)); do
+    "${SERVER_BIN}" serve --status >/dev/null 2>&1 || return 0
+    sleep 0.1
+  done
+
+  # The graceful /stop endpoint refuses while a desktop is attached. Stop the
+  # matching desktop-managed daemon for this workspace so a local dev restart
+  # can proceed; its attached GUI will observe the disconnect and close.
+  local bg pids ps_output pid
+  bg="$(workspace_background_dir)"
+  ps_output="$(ps -eo pid=,args= 2>/dev/null || ps -axo pid=,args= 2>/dev/null || true)"
+  pids="$(printf '%s\n' "${ps_output}" | awk -v dir="${bg}" 'index($0, "serve") && index($0, "--desktop-dir") && index($0, dir) {print $1}')"
+  if [ -n "${pids}" ]; then
+    log "Stopping attached Cove service process(es) for ${bg}"
+    for pid in ${pids}; do
+      kill "${pid}" 2>/dev/null || true
+    done
+    for ((i = 0; i < 50; i++)); do
+      "${SERVER_BIN}" serve --status >/dev/null 2>&1 || return 0
+      sleep 0.1
+    done
+    for pid in ${pids}; do
+      kill -9 "${pid}" 2>/dev/null || true
+    done
+  fi
+  if "${SERVER_BIN}" serve --status >/dev/null 2>&1; then
+    die "an existing Cove service is still running for ${bg}; close Cove desktop or stop it manually"
+  fi
+}
+
 stop_all() {
   # Stop the GUI first so the resident is detached cleanly, then stop the
-  # dev server and finally ask any existing Cove service to stop.
+  # dev server and finally stop any existing service on this workspace.
   stop_pidfile "${GUI_PID}" "GUI"
   stop_pidfile "${SERVER_PID}" "server"
-  if [ -x "${SERVER_BIN}" ]; then
-    "${SERVER_BIN}" serve --stop >/dev/null 2>&1 || true
-  fi
+  stop_existing_service
 }
 
 if [ "${STOP_ONLY}" -eq 1 ]; then
@@ -137,6 +185,9 @@ fi
 # Stop any previous dev processes and any existing desktop-managed service on
 # this workspace so the new server can acquire the private service lock.
 stop_all
+if "${SERVER_BIN}" serve --status >/dev/null 2>&1; then
+  die "an existing Cove service is still running; stop it before starting the dev stack"
+fi
 
 : > "${SERVER_LOG}"
 : > "${GUI_LOG}"
@@ -156,8 +207,10 @@ for ((i = 0; i < 120; i++)); do
     break
   fi
   if "${SERVER_BIN}" serve --status >/dev/null 2>&1; then
-    server_ready=1
-    break
+    if kill -0 "${SERVER_PID_NUM}" 2>/dev/null; then
+      server_ready=1
+      break
+    fi
   fi
   sleep 0.1
 done
