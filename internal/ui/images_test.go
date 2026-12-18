@@ -241,7 +241,7 @@ func TestParseLocalFileRefAndCodeLinkPreview(t *testing.T) {
 	}
 	app.openMarkdownLink(dest)
 	pf := app.activePreviewFile()
-	if !app.ShowDiff || pf == nil || pf.Path != filepath.FromSlash("internal/chat.go") || pf.PanelDiff.New.String() != "package internal\n" {
+	if !app.ShowDiff || pf == nil || pf.Path != "internal/chat.go" || pf.PanelDiff.New.String() != "package internal\n" {
 		t.Fatalf("expected code link to preview internal/chat.go, got panel=%v file=%+v", app.ShowDiff, pf)
 	}
 }

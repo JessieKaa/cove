@@ -488,7 +488,7 @@ func TestRichLinksIconsMenusRefsAndUserBubble(t *testing.T) {
 		tester.ClickAt(markdownIconCenter(app, fileIconRect))
 		tester.Frame()
 		pf := app.activePreviewFile()
-		if !app.ShowDiff || pf == nil || pf.Path != filepath.FromSlash("internal/app.go") || pf.PanelDiff.New.String() != code || openedEditorPath != "" {
+		if !app.ShowDiff || pf == nil || pf.Path != "internal/app.go" || pf.PanelDiff.New.String() != code || openedEditorPath != "" {
 			t.Fatalf("%s: clicking file link should preview internal/app.go, got panel=%v file=%+v external=%q", mode.name, app.ShowDiff, pf, openedEditorPath)
 		}
 		line, ok := pf.PanelDiff.SelectedLines()

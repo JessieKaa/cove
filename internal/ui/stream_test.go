@@ -1824,7 +1824,7 @@ func TestToolFileImageClickOpensLightboxAndNonImageOpensEditorOrOS(t *testing.T)
 		t.Fatalf("click code read row: %v", err)
 	}
 	pf := a.activePreviewFile()
-	if !a.ShowDiff || pf == nil || pf.Path != filepath.FromSlash("internal/sample.go") || !pf.PanelDiff.ExpandUnchanged || len(th.Files) != origCount {
+	if !a.ShowDiff || pf == nil || pf.Path != "internal/sample.go" || !pf.PanelDiff.ExpandUnchanged || len(th.Files) != origCount {
 		t.Fatalf("expected right panel read-only preview for internal/sample.go, got show=%v pf=%+v files=%d/%d",
 			a.ShowDiff, pf, len(th.Files), origCount)
 	}

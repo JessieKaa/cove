@@ -625,7 +625,7 @@ func TestDiffPanelMarkdownPreviewResolvesRelativeToFileDir(t *testing.T) {
 		tester.ClickAt(markdownIconCenter(app, *setupLink))
 		tester.Frame()
 		got := app.activePreviewFile()
-		if got == nil || got.Path != filepath.FromSlash("docs/setup.md") || got.PanelDiff.New.String() != setupContent {
+		if got == nil || got.Path != "docs/setup.md" || got.PanelDiff.New.String() != setupContent {
 			t.Fatalf("dark=%v: expected docs/setup.md preview, got %+v", dark, got)
 		}
 
