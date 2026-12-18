@@ -1508,7 +1508,12 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 			off, _, _ := x.virt.bar()
 			took := false
 			fn := x.onScroll
-			e.handle(func() { took = fn(hdx, hdy) })
+			wx, wy := hdx, hdy
+			if v, ok := x.virt.(interface{ wheelMultiplier() float32 }); ok && !precise {
+				scale := v.wheelMultiplier()
+				wx, wy = wx*scale, wy*scale
+			}
+			e.handle(func() { took = fn(wx, wy) })
 			if took {
 				if x.snap != nil && precise {
 					e.snap.scrolled(id)

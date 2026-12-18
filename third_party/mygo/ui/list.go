@@ -117,6 +117,19 @@ type ListElement[T any, K comparable] struct {
 	rename  func()
 }
 
+// WheelScale scales discrete mouse-wheel movement on this list. Precise
+// scrolling, keyboard scrolling and touch dragging are unaffected. Invalid or
+// non-positive scales use 1; positive scales are clamped to [0.25, 4].
+func (l *ListElement[T, K]) WheelScale(scale float32) *ListElement[T, K] {
+	if scale <= 0 || math.IsNaN(float64(scale)) || math.IsInf(float64(scale), 0) {
+		scale = 1
+	} else {
+		scale = max(0.25, min(4, scale))
+	}
+	l.v.wheelScale = scale
+	return l
+}
+
 func (l *ListElement[T, K]) addEditor(row nodeID, ed *rowEditor) func() {
 	if l.editors == nil {
 		l.editors = map[nodeID]*rowEditor{}
