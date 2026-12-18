@@ -62,6 +62,9 @@ func newCLIProcess(req RunRequest, bin string, args, extraEnv []string) (*agentP
 	if req.HookURL != "" {
 		env = append(env, "COVE_HOOK_URL="+req.HookURL)
 	}
+	if req.HookToken != "" {
+		env = append(env, "COVE_HOOK_TOKEN="+req.HookToken)
+	}
 	if req.ThreadID != "" {
 		env = append(env, "COVE_THREAD_ID="+req.ThreadID)
 	}

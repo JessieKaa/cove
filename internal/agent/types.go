@@ -311,6 +311,7 @@ type RunRequest struct {
 	AddDirs      []string // Additional workspace directories the agent may access
 	WebSearch    bool     // Enable native live web search where opt-in (e.g. Codex --search)
 	HookURL      string
+	HookToken    string `json:"-"` // Per-run capability; never serialized.
 	ThreadID     string
 	MCPServers   []map[string]any
 	AuthMode     string // Optional host auth mode override (e.g. ZCODE_APP_SERVER_AUTH_MODE="host")

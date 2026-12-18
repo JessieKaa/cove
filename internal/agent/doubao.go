@@ -60,7 +60,7 @@ func isDoubaoExecutable(path, goos string) bool {
 }
 
 func sanitizeDoubaoEnv(env []string) []string {
-	banned := map[string]bool{"COVE_HOOK_URL": true, "COVE_THREAD_ID": true, "ORCA_AGENT_SESSION_ID": true, "ORCA_TERMINAL_HANDLE": true, "ORCA_BOT_TOOLS_TOKEN": true, "ORCA_MCP_TOKEN": true, "ORCA_AGENT_SESSION_SPAWN_TOKEN": true, "ORCA_AGENT_SESSION_TOOL_TOKEN": true}
+	banned := map[string]bool{"COVE_HOOK_URL": true, "COVE_HOOK_TOKEN": true, "COVE_THREAD_ID": true, "ORCA_AGENT_SESSION_ID": true, "ORCA_TERMINAL_HANDLE": true, "ORCA_BOT_TOOLS_TOKEN": true, "ORCA_MCP_TOKEN": true, "ORCA_AGENT_SESSION_SPAWN_TOKEN": true, "ORCA_AGENT_SESSION_TOOL_TOKEN": true}
 	out := make([]string, 0, len(env))
 	for _, v := range env {
 		key, _, _ := strings.Cut(v, "=")
