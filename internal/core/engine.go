@@ -567,7 +567,6 @@ func (e *Engine) CreateThread(ctx context.Context, in CreateThreadInput) (Thread
 		}
 	}
 	wtRoot := e.prefs.WorktreeRoot
-	runSetup := e.prefs.RunSetupScript
 	quickDefault := e.prefs.QuickChatDir
 	e.mu.RUnlock()
 
@@ -621,7 +620,7 @@ func (e *Engine) CreateThread(ctx context.Context, in CreateThreadInput) (Thread
 			}
 			desiredBranch := "feat/" + slug
 			desiredPath := filepath.Join(expandHomeDir(wtRoot), filepath.Base(targetRepo.Path), slug)
-			actualBranch, actualPath, _, err := git.CreateWorktree(ctx, targetRepo.Path, desiredPath, desiredBranch, baseBranch, runSetup)
+			actualBranch, actualPath, _, err := git.CreateWorktree(ctx, targetRepo.Path, desiredPath, desiredBranch, baseBranch)
 			if err != nil {
 				return Thread{}, fmt.Errorf("create worktree: %w", err)
 			}

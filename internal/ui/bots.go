@@ -3842,10 +3842,10 @@ func (a *App) dispatchBotWorkerForRepo(b *bots.Bot, chatID, preferredRepo, promp
 	// Provision real Git worktree off the UI frame when backed by an existing local Git repo.
 	if repoPath != "" && !strings.HasPrefix(repoPath, "~") {
 		if _, statErr := os.Stat(filepath.Join(repoPath, ".git")); statErr == nil {
-			go func(botRef *bots.Bot, workerRef bots.BotWorker, rPath, wPath, br, base, taskPrompt string, runSetup bool) {
+			go func(botRef *bots.Bot, workerRef bots.BotWorker, rPath, wPath, br, base, taskPrompt string) {
 				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 				defer cancel()
-				_, _, _, err := git.CreateWorktree(ctx, rPath, wPath, br, base, runSetup)
+				_, _, _, err := git.CreateWorktree(ctx, rPath, wPath, br, base)
 				if err == nil {
 					a.postOnUI(func() {
 						a.refreshBotWorkerDiffsAsync(botRef, workerRef)
@@ -3854,7 +3854,7 @@ func (a *App) dispatchBotWorkerForRepo(b *bots.Bot, chatID, preferredRepo, promp
 						}
 					})
 				}
-			}(b, wk, repoPath, plannedWTPath, branch, baseBranch, prompt, a.RunSetupScript)
+			}(b, wk, repoPath, plannedWTPath, branch, baseBranch, prompt)
 		}
 	}
 	it, _ := mgr.CreateItem(b.ID, bots.BotItem{

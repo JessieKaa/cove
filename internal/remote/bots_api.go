@@ -856,7 +856,7 @@ func (bh *botsHub) launchWorkerWithContext(ctx context.Context, eng WorkspaceBac
 		// Only require git.CreateWorktree when repoPath is a real git checkout; surface errors instead of
 		// silently dropping the worker into an empty non-git directory.
 		if st, statErr := os.Stat(filepath.Join(repoPath, ".git")); statErr == nil && (st.IsDir() || st.Mode().IsRegular()) {
-			finalBranch, finalWt, _, err := git.CreateWorktree(context.Background(), repoPath, wtPath, branch, "", false)
+			finalBranch, finalWt, _, err := git.CreateWorktree(context.Background(), repoPath, wtPath, branch, "")
 			if err != nil {
 				return bots.BotWorker{}, fmt.Errorf("create worktree: %w", err)
 			}

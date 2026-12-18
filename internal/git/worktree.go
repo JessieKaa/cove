@@ -132,6 +132,11 @@ func removeWorktree(ctx context.Context, repoRoot, worktreePath, base string, di
 	if err != nil {
 		return state, err
 	}
+	if state.Branch != "" {
+		if err := ValidateBranchName(ctx, repoRoot, state.Branch); err != nil {
+			return state, err
+		}
+	}
 	if state.Uncommitted > 0 {
 		return state, ErrWorktreeDirty
 	}

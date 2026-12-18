@@ -19,8 +19,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"cove/internal/process"
 )
 
 var (
@@ -467,12 +465,20 @@ func listBranches(ctx context.Context, root, base string) []string {
 }
 
 // CreateWorktree creates an isolated Git worktree on a new branch forked from
-// baseBranch, optionally symlinks .env files and executes setup.sh. If the
+// baseBranch without executing repository scripts or linking environment files. If the
 // requested branch or worktree directory already exists, it picks a unique
 // non-colliding suffix and returns the actual (branch, worktreePath) created.
-func CreateWorktree(ctx context.Context, repoRoot, worktreePath, branch, baseBranch string, runSetup bool) (string, string, []string, error) {
+func CreateWorktree(ctx context.Context, repoRoot, worktreePath, branch, baseBranch string) (string, string, []string, error) {
 	root := expandHome(repoRoot)
 	wt := expandHome(worktreePath)
+	if err := ValidateBranchName(ctx, root, branch); err != nil {
+		return branch, wt, nil, err
+	}
+	if baseBranch != "" {
+		if err := ValidateBranchName(ctx, root, baseBranch); err != nil {
+			return branch, wt, nil, err
+		}
+	}
 	// Require an absolute worktree path so swapped arguments (e.g. a branch name
 	// like "main" passed as worktreePath) fail fast instead of creating a stray
 	// directory inside repoRoot.
@@ -501,44 +507,7 @@ func CreateWorktree(ctx context.Context, repoRoot, worktreePath, branch, baseBra
 		return finalBranch, finalWt, logs, fmt.Errorf("git worktree add: %w (%s)", err, strings.TrimSpace(out))
 	}
 
-	if runSetup {
-		// Symlink common untracked env files into the new worktree like Orca.
-		for _, envName := range []string{".env", ".env.local"} {
-			src := filepath.Join(root, envName)
-			dst := filepath.Join(finalWt, envName)
-			if st, err := os.Stat(src); err == nil && !st.IsDir() {
-				if _, err := os.Lstat(dst); os.IsNotExist(err) {
-					if err := os.Symlink(src, dst); err == nil {
-						logs = append(logs, fmt.Sprintf("[setup] linked %s -> %s", envName, dst))
-					}
-				}
-			}
-		}
-
-		for _, scriptRel := range []string{".cove/setup.sh", ".orca/setup.sh", "setup.sh"} {
-			script := filepath.Join(finalWt, scriptRel)
-			if st, err := os.Stat(script); err == nil && !st.IsDir() {
-				setupCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-				cmd, err := process.ShellScript(setupCtx, script)
-				var out []byte
-				if err == nil {
-					cmd.Dir = finalWt
-					out, err = cmd.CombinedOutput()
-				}
-				cancel()
-				if err != nil {
-					logs = append(logs, fmt.Sprintf("[setup] %s failed: %v", scriptRel, err))
-				} else {
-					logs = append(logs, fmt.Sprintf("[setup] ran %s", scriptRel))
-					if trimmed := strings.TrimSpace(string(out)); trimmed != "" {
-						logs = append(logs, trimmed)
-					}
-				}
-				break
-			}
-		}
-	}
-
+	logs = append(logs, "setup_skipped: automatic setup and environment linking are disabled")
 	return finalBranch, finalWt, logs, nil
 }
 
@@ -1267,6 +1236,9 @@ func Commit(ctx context.Context, worktreePath, branch, message string, push bool
 // remote branch. Git succeeds even when the remote was already up to date.
 func CommitWithPushStatus(ctx context.Context, worktreePath, branch, message string, push bool) (string, bool, error) {
 	wt := expandHome(worktreePath)
+	if err := ValidateBranchName(ctx, wt, branch); err != nil {
+		return "", false, err
+	}
 	message = strings.TrimSpace(message)
 	if message == "" {
 		message = "chore: update " + branch
@@ -1299,7 +1271,7 @@ func CommitWithPushStatus(ctx context.Context, worktreePath, branch, message str
 		}
 		return "Working tree clean (no origin remote configured)", false, nil
 	}
-	out, err := runGit(ctx, wt, "push", "--porcelain", "-u", "origin", branch)
+	out, err := runGit(ctx, wt, "push", "--porcelain", "-u", "--", "origin", "refs/heads/"+branch+":refs/heads/"+branch)
 	if err != nil {
 		return "", false, fmt.Errorf("git push: %w (%s)", err, strings.TrimSpace(out))
 	}

@@ -483,11 +483,7 @@ func (a *App) loadMarkdownImageAt(rawURL, worktree string) (ui.ImageSource, erro
 		return nil, os.ErrNotExist
 	}
 	if isRemoteOrDataImageURL(s) {
-		data, err := a.readRemoteImage(s)
-		if err != nil {
-			return nil, err
-		}
-		return ui.DecodeImage(data)
+		return nil, fmt.Errorf("remote and embedded images are disabled")
 	}
 
 	localPath := resolveLocalFilePath(s, worktree)
@@ -1014,8 +1010,6 @@ func (a *App) renderMarkdownImageRow(rowKey, itemKeyPrefix string, pane *ChatPan
 					var entry *cachedImage
 					if localPath != "" {
 						entry = a.loadCachedImage(localPath)
-					} else if cleanedDest != "" {
-						entry = a.loadCachedRemoteImage(cleanedDest)
 					}
 					if entry != nil {
 						entry.mu.Lock()
@@ -1031,6 +1025,13 @@ func (a *App) renderMarkdownImageRow(rowKey, itemKeyPrefix string, pane *ChatPan
 							label = filepath.Base(localPath)
 						} else {
 							label = a.t("pi.tool.image")
+						}
+					}
+					if isRemoteOrDataImageURL(cleanedDest) {
+						if u, err := url.Parse(cleanedDest); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+							label += " — " + u.Host + " (image not loaded)"
+						} else {
+							label += " — embedded image not loaded"
 						}
 					}
 					ph := ui.Row().Key(fmt.Sprintf("%s-ph-%d", itemKeyPrefix, k)).

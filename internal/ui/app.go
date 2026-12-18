@@ -387,7 +387,7 @@ func NewApp() *App {
 		WorktreeRoot:          "~/.worktrees",
 		DefaultSessionMode:    config.SessionModeWorktree,
 		DefaultBaseBranch:     "main",
-		RunSetupScript:        true,
+		RunSetupScript:        false,
 		NotifyApproval:        true,
 		NotifyComplete:        true,
 		HookPort:              "54912",
