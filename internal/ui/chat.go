@@ -119,7 +119,6 @@ func (a *App) renderChatPane(pal components.Palette, pane *ChatPane, topLeft, to
 							ui.Text(a.t("chat.tuiWaiting")).Style(style.Width(style.Fill), style.Padding(6, 14), style.Background(pal.SurfaceMuted), style.FontSize(12), style.TextColor(pal.TextSecondary))
 						}
 					})
-					a.bindApprovalShortcuts(p, t)
 
 					scrollWrap := ui.Box().Style(style.Grow(1), style.Width(style.Fill))
 					hasMessages := ui.NewMemo(func() bool {
@@ -3652,30 +3651,8 @@ func (a *App) renderChangedFilesCard(pal components.Palette, pane *ChatPane, t *
 	})
 }
 
-func (a *App) bindApprovalShortcuts(pane *ChatPane, t *Thread) {
-	c := ui.Current()
-	// The shortcut must stay mounted when its message scrolls out of the list.
-	ui.Dynamic(func() {
-		a.trackChat(&t.turnRev)
-		m, ap := t.pendingApprovalMessage()
-		if ap == nil || m.IsUser || (ap.Options != nil && !slices.Contains(ap.Options, agent.ApprovalAllowOnce)) {
-			return
-		}
-		approve := func() {
-			if ap.State != ApprovalPending || a.focusedPane() != pane || t.pendingApproval() != ap || a.hasBlockingOverlayOpen() || c.FocusTakesText() {
-				return
-			}
-			a.focusPane(pane)
-			a.approveToolCall(t, m, ap, false)
-			a.Sync()
-		}
-		ui.Shortcut(0, ui.KeyEnter, approve)
-		ui.Shortcut(ui.Cmd, ui.KeyEnter, approve)
-	})
-}
-
 func (a *App) renderApprovalCard(pal components.Palette, pane *ChatPane, t *Thread, m *Message, ap *ApprovalCard) {
-	headline := a.localizedApprovalHeadline(ap)
+	headline := sanitizeApprovalDisplay(a.localizedApprovalHeadline(ap))
 	if ap.State != ApprovalPending {
 		statusText := a.t("chat.approvedBadge")
 		statusColor := pal.Success
@@ -3721,7 +3698,7 @@ func (a *App) renderApprovalCard(pal components.Palette, pane *ChatPane, t *Thre
 		ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 			ui.Text(headline).Style(style.Font(pal.EffectiveMonoFont()), style.FontSize(12.5), style.FontWeight(components.WeightMedium), style.TextColor(pal.Text))
 			if strings.TrimSpace(ap.Note) != "" {
-				ui.Text(ap.Note).Style(style.FontSize(12), style.TextColor(pal.TextMuted))
+				ui.Text(sanitizeApprovalDisplay(ap.Note)).Style(style.FontSize(12), style.TextColor(pal.TextMuted))
 			}
 		})
 
@@ -3729,10 +3706,36 @@ func (a *App) renderApprovalCard(pal components.Palette, pane *ChatPane, t *Thre
 			components.Inset(pal).Style(style.Padding(11, 14), style.Gap(6)).Children(func() {
 				for _, kv := range ap.Params {
 					ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
-						ui.Text(kv.Key).Style(style.Width(78), style.FontSize(12), style.TextColor(pal.TextMuted), style.SingleLine(true))
-						ui.Text(kv.Value).Style(style.Font(pal.EffectiveMonoFont()), style.FontSize(12), style.TextColor(pal.Text), style.Grow(1), style.MinWidth(0))
+						ui.Text(sanitizeApprovalDisplay(kv.Key)).Style(style.Width(78), style.FontSize(12), style.TextColor(pal.TextMuted), style.SingleLine(true))
+						ui.Text(sanitizeApprovalDisplay(kv.Value)).Style(style.Font(pal.EffectiveMonoFont()), style.FontSize(12), style.TextColor(pal.Text), style.Grow(1), style.MinWidth(0))
 					})
 				}
+			})
+		}
+
+		if len(ap.ToolInput) > 0 {
+			input := []rune(sanitizeApprovalDisplay(string(ap.ToolInput)))
+			truncated := len(input) > approvalInputPreviewLimit
+			if truncated && !ap.InputExpanded {
+				input = input[:approvalInputPreviewLimit]
+			}
+			components.Inset(pal).Style(style.Padding(11, 14), style.Gap(6)).Children(func() {
+				ui.Text(a.t("chat.approvalInput")).Style(style.FontSize(12), style.TextColor(pal.TextMuted))
+				ui.Text(string(input)).Style(style.Font(pal.EffectiveMonoFont()), style.FontSize(12), style.TextColor(pal.Text))
+				if truncated && !ap.InputExpanded {
+					components.GhostButton(pal, a.t("chat.approvalExpand"), nil, pal.Text, false).Key("ap-expand-" + ap.ID).OnClick(func() {
+						ap.InputExpanded = true
+						a.Sync()
+					})
+				}
+			})
+		}
+		if !approvalInputValid(ap) {
+			ui.Text(a.t("chat.approvalInvalid")).Style(style.FontSize(12), style.TextColor(pal.Danger))
+		} else if len([]rune(sanitizeApprovalDisplay(string(ap.ToolInput)))) > approvalInputPreviewLimit && ap.InputExpanded && !ap.InputConfirmed {
+			components.GhostButton(pal, a.t("chat.approvalConfirmInput"), nil, pal.Text, false).Key("ap-confirm-input-" + ap.ID).OnClick(func() {
+				ap.InputConfirmed = true
+				a.Sync()
 			})
 		}
 
@@ -3758,6 +3761,15 @@ func (a *App) renderApprovalCard(pal components.Palette, pane *ChatPane, t *Thre
 				if canAllowOnce {
 					components.PrimaryKeycapButton(pal, a.t("chat.approve"), "↵", a.t("chat.approveToolLabel")).
 						Key("ap-allow-" + ap.ID).
+						OnKey(func(k ui.KeyEvent) bool {
+							if k.Key != ui.KeyEnter || k.Mods != 0 {
+								return false
+							}
+							a.focusPane(pane)
+							a.approveToolCall(t, m, ap, false)
+							a.Sync()
+							return true
+						}).
 						OnClick(func() {
 							a.focusPane(pane)
 							a.approveToolCall(t, m, ap, false)
@@ -3805,6 +3817,9 @@ func approvalTool(m *Message, ap *ApprovalCard) *ToolCallItem {
 
 func (a *App) resolveApproval(t *Thread, m *Message, ap *ApprovalCard, decision agent.ApprovalDecision) bool {
 	if ap.State != ApprovalPending {
+		return false
+	}
+	if decision != agent.ApprovalDeny && (!approvalInputValid(ap) || (len([]rune(sanitizeApprovalDisplay(string(ap.ToolInput)))) > approvalInputPreviewLimit && (!ap.InputExpanded || !ap.InputConfirmed))) {
 		return false
 	}
 	if t.background != nil && ap.HookApprovalID != "" {

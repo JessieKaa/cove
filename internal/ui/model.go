@@ -332,6 +332,11 @@ type ApprovalCard struct {
 	Note           string
 	Params         []ApprovalParam
 	Options        []agent.ApprovalDecision
+	ToolInput      []byte
+	InputDigest    string
+	InputUnparsed  bool
+	InputExpanded  bool
+	InputConfirmed bool
 	State          ApprovalState
 }
 

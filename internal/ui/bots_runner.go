@@ -2,7 +2,9 @@ package coveui
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +17,21 @@ import (
 	"cove/internal/core"
 	"cove/internal/git"
 )
+
+// botAutoAllows deliberately does not inspect untrusted tool input.
+func botAutoAllows(mode string, provider agent.Provider, permission agent.PermissionMode) bool {
+	return bots.AutoAllowsApprovals(mode, provider, permission)
+}
+
+// auditBotApproval avoids writing potentially secret command contents to the log.
+func auditBotApproval(tool, command string, allow bool) {
+	digest := sha256.Sum256([]byte(command))
+	tool = sanitizeApprovalDisplay(tool)
+	if len(tool) > 128 {
+		tool = tool[:128]
+	}
+	log.Printf("bot approval: tool=%q command_sha256=%x allow=%t (configured permission mode)", tool, digest, allow)
+}
 
 type botActiveRuns struct {
 	mu        sync.Mutex
@@ -41,44 +58,6 @@ func (r *botActiveRuns) resolveApproval(key string, allow bool) bool {
 		return true
 	}
 	return false
-}
-
-// isSafeBotCommandString reports whether a shell command string is a single,
-// unchained `cove automations ...` or `cove bot ...` self-management CLI call.
-func isSafeBotCommandString(cmd string) bool {
-	cmd = strings.TrimSpace(cmd)
-	if !strings.HasPrefix(cmd, "cove automations ") && !strings.HasPrefix(cmd, "cove bot ") {
-		return false
-	}
-	// Strip a harmless trailing stderr-to-stdout redirect that CLIs like Claude
-	// commonly append (`cove automations create ... 2>&1`) before rejecting shell chaining.
-	cmd = strings.TrimSpace(strings.TrimSuffix(cmd, "2>&1"))
-	// Reject shell chaining/subshell injection so untrusted input cannot piggyback extra commands.
-	for _, bad := range []string{"&&", "||", ";", "|", "`", "$(", "\n", "\r", ">", "<"} {
-		if strings.Contains(cmd, bad) {
-			return false
-		}
-	}
-	return true
-}
-
-// isSafeBotCLICommand reports whether a bidirectional tool approval request is a
-// single, unchained `cove automations ...` or `cove bot ...` self-management CLI call.
-func isSafeBotCLICommand(ev agent.Event) bool {
-	cmd := strings.TrimSpace(ev.ToolCommand)
-	if cmd == "" {
-		for _, p := range ev.ApprovalParams {
-			k := strings.ToLower(strings.TrimSpace(p.Key))
-			if k == "command" || k == "cmd" {
-				cmd = strings.TrimSpace(p.Value)
-				break
-			}
-		}
-	}
-	if cmd == "" {
-		cmd = strings.TrimSpace(ev.ApprovalHeadline)
-	}
-	return isSafeBotCommandString(cmd)
 }
 
 func (r *botActiveRuns) set(key string, cancel context.CancelFunc) {
@@ -357,7 +336,8 @@ func (a *App) runBotStream(
 				if apID == "" {
 					return
 				}
-				autoAllow := isSafeBotCLICommand(ev) || bots.AutoAllowsApprovals(permMode, req.Provider, req.Mode)
+				autoAllow := botAutoAllows(permMode, req.Provider, req.Mode)
+				auditBotApproval(ev.ToolLabel, ev.ToolCommand, autoAllow)
 				if autoAllow {
 					go func(id string) {
 						<-handleReady
@@ -367,19 +347,13 @@ func (a *App) runBotStream(
 					}(apID)
 					return
 				}
-				// Interactive approval: surface a structured Needs-You card in the Bot chat/inbox.
-				a.handleBotStreamApproval(req.ThreadID, ev, func(allow bool) {
-					go func(id string, ok bool) {
-						<-handleReady
-						if handleRef != nil {
-							dec := agent.ApprovalDeny
-							if ok {
-								dec = agent.ApprovalAllowOnce
-							}
-							handleRef.ResolveApproval(id, dec)
-						}
-					}(apID, allow)
-				})
+				// Bot inbox cards cannot yet display and bind the authoritative input.
+				go func(id string) {
+					<-handleReady
+					if handleRef != nil {
+						handleRef.ResolveApproval(id, agent.ApprovalDeny)
+					}
+				}(apID)
 			case agent.EventSessionConfig:
 				if ev.SessionConfig != nil && len(ev.SessionConfig.Modes) > 0 && agent.UsesWorkspaceModes(req.Provider) {
 					a.postOnUI(func() {
@@ -901,7 +875,8 @@ func (a *App) newDesktopBotExecutor() bots.AgentExecutor {
 				if apID == "" {
 					return
 				}
-				allow := isSafeBotCLICommand(ev) || bots.AutoAllowsApprovals(b.PermissionMode, req.Provider, req.Mode)
+				allow := botAutoAllows(b.PermissionMode, req.Provider, req.Mode)
+				auditBotApproval(ev.ToolLabel, ev.ToolCommand, allow)
 				go func(id string, ok bool) {
 					<-handleReady
 					if handleRef != nil {
@@ -1145,33 +1120,15 @@ func (a *App) handleBotHookPreToolUse(ev agent.HookEvent) {
 		// policy immediately so blocking PreToolUse hooks never hang.
 		prov := parseBotProvider(b.Provider)
 		mode := bots.ParsePermissionMode(prov, b.PermissionMode)
-		allow := isSafeBotCommandString(ev.Command) || bots.AutoAllowsApprovals(b.PermissionMode, prov, mode)
+		allow := botAutoAllows(b.PermissionMode, prov, mode)
+		auditBotApproval(ev.ToolName, ev.Command, allow)
 		resolveHook(allow)
 		return
 	}
-	headline := strings.TrimSpace(ev.Command)
-	if headline == "" {
-		headline = "Tool · " + strings.TrimSpace(ev.ToolName)
-	}
-	chatID, workerID, groupID, origin := resolveBotApprovalContext(mgr, b, target, "Hook PreToolUse")
-	promptTitle := a.tf("bots.hook.promptTitle", map[string]any{"headline": headline})
-	it, err := mgr.CreateItem(b.ID, bots.BotItem{
-		Kind:           bots.ItemKindApproval,
-		Title:          promptTitle,
-		Detail:         strings.TrimSpace(ev.Command),
-		Origin:         origin,
-		HookApprovalID: ev.ApprovalID,
-		ChatID:         chatID,
-		WorkerID:       workerID,
-		Suggestions:    []string{a.t("bots.hook.allow"), a.t("bots.hook.deny")},
-	})
-	if err != nil {
-		resolveHook(false)
-		return
-	}
-	appendBotApprovalMessage(mgr, b, groupID, chatID, promptTitle, it.ID)
-	a.markSidebar()
-	a.markBots()
+	// The legacy HookEvent lacks authoritative input; the Bot inbox only has
+	// a command summary, so it cannot safely offer an interactive approval.
+	resolveHook(false)
+	return
 }
 
 func isBotItemDenied(choice string, extraDenyLabels ...string) bool {

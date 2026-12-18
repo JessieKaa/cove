@@ -2086,6 +2086,17 @@ func buildACPApprovalEvent(apID, providerName string, p acpPermissionParams, wor
 	tc := p.ToolCall
 	toolName := firstNonEmpty(tc.Name, tc.Kind, "tool")
 	rawIn := firstNonEmptyRaw(tc.RawInput, tc.Args)
+	digest, digestErr := ApprovalInputDigest(rawIn)
+	var inputObject map[string]json.RawMessage
+	if json.Unmarshal(rawIn, &inputObject) != nil || inputObject == nil {
+		digestErr = fmt.Errorf("tool input is not an object")
+	}
+	if len(firstNonEmptyRaw(tc.RawInput)) > 0 && len(firstNonEmptyRaw(tc.Args)) > 0 {
+		otherDigest, err := ApprovalInputDigest(tc.Args)
+		if err != nil || otherDigest != digest {
+			digestErr = fmt.Errorf("conflicting tool inputs")
+		}
+	}
 
 	cmdStr := toolCommand(rawIn)
 	var pathStr, summary string
@@ -2145,6 +2156,9 @@ func buildACPApprovalEvent(apID, providerName string, p acpPermissionParams, wor
 		Kind:             EventApproval,
 		ToolID:           tc.ToolCallID,
 		ApprovalID:       apID,
+		ToolInput:        append(json.RawMessage(nil), rawIn...),
+		InputDigest:      digest,
+		InputUnparsed:    digestErr != nil,
 		ApprovalHeadline: headline,
 		ApprovalRisk:     classifyACPApprovalRisk(toolName, tc.Kind, cmdStr),
 		ApprovalNote:     note,
