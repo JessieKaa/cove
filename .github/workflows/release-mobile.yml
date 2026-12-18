@@ -29,7 +29,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-mobile-${{ github.ref }}
@@ -46,12 +46,19 @@ jobs:
       build_ios: ${{ steps.meta.outputs.build_ios }}
       upload_testflight: ${{ steps.meta.outputs.upload_testflight }}
     steps:
+      - uses: actions/checkout@v4
       - name: Resolve mobile release metadata
         id: meta
         shell: bash
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ANDROID: ${{ inputs.build_android }}
+          INPUT_IOS: ${{ inputs.build_ios }}
+          INPUT_UPLOAD: ${{ inputs.upload_testflight }}
         run: |
           set -euo pipefail
-          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          ./scripts/validate-release-tag.sh mobile "$TAG"
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
 
           # Determine prerelease by checking suffix after the core version segment.
@@ -64,10 +71,10 @@ jobs:
             echo "prerelease=false" >> "${GITHUB_OUTPUT}"
           fi
 
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            BUILD_ANDROID="${{ inputs.build_android }}"
-            BUILD_IOS="${{ inputs.build_ios }}"
-            UPLOAD_TF="${{ inputs.upload_testflight }}"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            BUILD_ANDROID="$INPUT_ANDROID"
+            BUILD_IOS="$INPUT_IOS"
+            UPLOAD_TF="$INPUT_UPLOAD"
           else
             UPLOAD_TF="true"
             case "${TAG}" in
@@ -121,10 +128,13 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_RELEASE_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+          RELEASE_REQUIRE_SIGNING: "1"
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         shell: bash
         run: |
           chmod +x scripts/package-android.sh
-          ./scripts/package-android.sh "${{ needs.plan.outputs.tag }}" dist
+          ./scripts/package-android.sh "$RELEASE_TAG" dist
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
@@ -162,10 +172,12 @@ jobs:
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
           UPLOAD_TESTFLIGHT: ${{ needs.plan.outputs.upload_testflight }}
+          RELEASE_REQUIRE_SIGNING: "1"
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         shell: bash
         run: |
           chmod +x scripts/package-ios.sh
-          ./scripts/package-ios.sh "${{ needs.plan.outputs.tag }}" dist
+          ./scripts/package-ios.sh "$RELEASE_TAG" dist
 
       - name: Distribute to external TestFlight groups
         if: needs.plan.outputs.upload_testflight == 'true' && steps.package.outputs.signed == 'true'
@@ -201,6 +213,8 @@ jobs:
           if-no-files-found: error
 
   publish:
+    permissions:
+      contents: write
     name: Publish Mobile Release (Non-Latest)
     needs:
       - plan
@@ -260,12 +274,18 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate SHA256SUMS.txt
+      - name: Check exact release asset matrix and generate checksums
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          ANDROID_BUILT: ${{ needs.build-android.result == 'success' }}
+          IOS_BUILT: ${{ needs.build-ios.result == 'success' }}
         shell: bash
         run: |
-          cd release-assets
-          sha256sum * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          set -euo pipefail
+          assets=()
+          if [[ "$ANDROID_BUILT" == true ]]; then assets+=("Cove-${TAG}-android.apk"); fi
+          if [[ "$IOS_BUILT" == true ]]; then assets+=("Cove-${TAG}-ios.ipa"); fi
+          ./scripts/verify-release-assets.sh release-assets "${assets[@]}"
 
       - name: Create GitHub Release (keep desktop Latest untouched)
         uses: softprops/action-gh-release@v2

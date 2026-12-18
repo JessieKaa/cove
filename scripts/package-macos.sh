@@ -20,6 +20,10 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="${1:-dev}"
+if [[ "${RELEASE_REQUIRE_SIGNING:-0}" == 1 ]]; then
+  "${ROOT_DIR}/scripts/validate-release-tag.sh" desktop "$VERSION"
+  [[ -n "${APPLE_SIGNING_IDENTITY:-}" && "${APPLE_SIGNING_IDENTITY}" != '-' ]] || { echo 'Release requires Developer ID signing' >&2; exit 1; }
+fi
 RAW_ARCH="${2:-$(uname -m)}"
 OUT_DIR="${3:-${ROOT_DIR}/dist}"
 
@@ -41,6 +45,11 @@ fi
 
 WORK_DIR="$(mktemp -d)"
 cleanup() {
+  local status=$?
+  if [[ $status -ne 0 && "${RELEASE_REQUIRE_SIGNING:-0}" == 1 ]]; then
+    [[ -z "${ZIP_PATH:-}" ]] || rm -f "$ZIP_PATH"
+    [[ -z "${DMG_PATH:-}" ]] || rm -f "$DMG_PATH"
+  fi
   rm -rf "${WORK_DIR}"
 }
 trap cleanup EXIT
@@ -169,10 +178,16 @@ if [[ "${IS_DEVELOPER_ID}" == "true" ]]; then
   fi
 fi
 
+if [[ "${RELEASE_REQUIRE_SIGNING:-0}" == 1 && ${#NOTARY_ARGS[@]} -eq 0 ]]; then
+  echo 'Release requires notarization credentials' >&2
+  exit 1
+fi
+
 notarize_file() {
   local target="$1"
   echo "==> Submitting $(basename "${target}") for Apple notarization"
-  xcrun notarytool submit "${target}" "${NOTARY_ARGS[@]}" --wait
+  xcrun notarytool submit "${target}" "${NOTARY_ARGS[@]}" --wait --output-format json > "${WORK_DIR}/notary-result.json"
+  [[ "$(/usr/bin/plutil -extract status raw -o - "${WORK_DIR}/notary-result.json")" == Accepted ]] || { echo 'Notarization not accepted' >&2; return 1; }
 }
 
 if [[ "${IS_DEVELOPER_ID}" == "true" ]]; then
@@ -191,8 +206,10 @@ fi
 codesign --verify --strict "${TERMINAL_DYLIB}"
 codesign --verify --deep --strict "${APP_DIR}"
 
-ZIP_PATH="${OUT_DIR}/${APP_NAME}-${VERSION}-macos-${ARCH}.zip"
-DMG_PATH="${OUT_DIR}/${APP_NAME}-${VERSION}-macos-${ARCH}.dmg"
+ASSET_VERSION="$VERSION"
+if [[ "${RELEASE_REQUIRE_SIGNING:-0}" != 1 ]]; then ASSET_VERSION="dev-${VERSION}"; fi
+ZIP_PATH="${OUT_DIR}/${APP_NAME}-${ASSET_VERSION}-macos-${ARCH}.zip"
+DMG_PATH="${OUT_DIR}/${APP_NAME}-${ASSET_VERSION}-macos-${ARCH}.dmg"
 rm -f "${ZIP_PATH}" "${DMG_PATH}"
 
 echo "==> Creating ${ZIP_PATH}"

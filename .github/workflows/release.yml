@@ -12,7 +12,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -35,11 +35,13 @@ jobs:
       - name: Resolve release metadata
         id: meta
         shell: bash
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
+          ./scripts/validate-release-tag.sh desktop "$TAG"
           # Mobile apps (iOS & Android) are intentionally decoupled from desktop
           # v*.*.* releases and ship exclusively via .github/workflows/release-mobile.yml.
-          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
           if [[ "${TAG}" =~ -(alpha|beta|rc)(\.|$) ]]; then
             echo "prerelease=true" >> "${GITHUB_OUTPUT}"
@@ -149,11 +151,14 @@ jobs:
           WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
           WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+          RELEASE_ARCH: ${{ matrix.arch }}
+          RELEASE_REQUIRE_SIGNING: "1"
         shell: pwsh
         run: |
           .\scripts\package-windows.ps1 `
-            -Version "${{ needs.verify.outputs.tag }}" `
-            -Arch "${{ matrix.arch }}" `
+            -Version $env:RELEASE_TAG `
+            -Arch $env:RELEASE_ARCH `
             -OutDir dist
 
       - name: Upload Windows release artifacts
@@ -221,6 +226,8 @@ jobs:
           if-no-files-found: error
 
   publish:
+    permissions:
+      contents: write
     name: Publish GitHub Release
     needs:
       - verify
@@ -261,12 +268,17 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate SHA256SUMS.txt
+      - name: Check exact release asset matrix and generate checksums
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
         shell: bash
         run: |
-          cd release-assets
-          sha256sum * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          set -euo pipefail
+          ./scripts/verify-release-assets.sh release-assets \
+            "Cove-${TAG}-linux-amd64.tar.gz" "Cove-${TAG}-linux-arm64.tar.gz" \
+            "Cove-${TAG}-windows-amd64.zip" "Cove-${TAG}-windows-amd64-setup.exe" "Cove-${TAG}-windows-amd64.msi" \
+            "cove-serve-${TAG}-linux-amd64.tar.gz" "cove-serve-${TAG}-linux-arm64.tar.gz" \
+            "cove-serve-${TAG}-windows-amd64.zip" "cove-serve-${TAG}-windows-arm64.zip"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

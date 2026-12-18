@@ -25,6 +25,20 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+function Get-RedactedArgs {
+    param([string[]]$Arguments)
+    $redacted = @()
+    $hideNext = $false
+    foreach ($arg in $Arguments) {
+        if ($hideNext) { $redacted += '<redacted>'; $hideNext = $false; continue }
+        if ($arg -ieq '/p') { $redacted += $arg; $hideNext = $true; continue }
+        # Never print inline password forms either.
+        if ($arg -imatch '^/p[:=]') { $redacted += '/p:<redacted>'; continue }
+        $redacted += $arg
+    }
+    return $redacted
+}
+
 function Invoke-Checked {
     param(
         [Parameter(Mandatory = $true)][string]$FilePath,
@@ -32,7 +46,7 @@ function Invoke-Checked {
     )
     & $FilePath @Arguments
     if ($LASTEXITCODE -ne 0) {
-        throw "Command failed with exit code ${LASTEXITCODE}: $FilePath $($Arguments -join ' ')"
+        throw "Command failed with exit code ${LASTEXITCODE}: $FilePath $((Get-RedactedArgs $Arguments) -join ' ')"
     }
 }
 
@@ -77,6 +91,16 @@ function New-TerminalOverlay {
     $json = @{ Replace = $files } | ConvertTo-Json -Depth 3
     [System.IO.File]::WriteAllText($path, $json, (New-Object System.Text.UTF8Encoding($false)))
     return $path
+}
+
+$RequireSigning = $env:RELEASE_REQUIRE_SIGNING -eq '1'
+if ($RequireSigning -and [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PFX)) {
+    throw 'Release signing requires WINDOWS_CERTIFICATE_PFX.'
+}
+if (-not $RequireSigning) {
+    # Development builds cannot be mistaken for updater assets.
+    $Version = "dev-$Version"
+    Write-Warning 'Development build: not a release or updater asset.'
 }
 
 $RootDir = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -135,6 +159,10 @@ New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 $SysoPath = Join-Path $RootDir ("rsrc_windows_{0}.syso" -f $GoArch)
 $SignCertPath = $null
 $SignToolPath = $null
+$ZipPath = $null
+$SetupPath = $null
+$MsiPath = $null
+$Completed = $false
 
 function Invoke-SignIfConfigured {
     param([Parameter(Mandatory = $true)][string]$TargetPath)
@@ -155,6 +183,7 @@ function Invoke-SignIfConfigured {
     }
     $signArgs += $TargetPath
     Invoke-Checked -FilePath $SignToolPath -Arguments $signArgs
+    Invoke-Checked -FilePath $SignToolPath -Arguments @('verify', '/pa', $TargetPath)
 }
 
 try {
@@ -301,6 +330,11 @@ try {
     }
     Write-Host "==> Creating $ZipPath"
     Compress-Archive -LiteralPath $ExePath, $LicensePath -DestinationPath $ZipPath -CompressionLevel Optimal
+    if ($RequireSigning) {
+        $VerifyDir = Join-Path $WorkDir 'verify-zip'
+        Expand-Archive -LiteralPath $ZipPath -DestinationPath $VerifyDir
+        Invoke-Checked -FilePath $SignToolPath -Arguments @('verify', '/pa', (Join-Path $VerifyDir 'Cove.exe'))
+    }
 
     # 5. Package Inno Setup installer (.exe).
     $SetupBaseName = "Cove-{0}-windows-{1}-setup" -f $Version, $GoArch
@@ -359,7 +393,15 @@ try {
 
     Write-Host "==> Packaged:"
     Get-Item -LiteralPath $ZipPath, $SetupPath, $MsiPath | Format-Table Name, Length -AutoSize
+    $Completed = $true
 } finally {
+    if (-not $Completed) {
+        foreach ($path in @($ZipPath, $SetupPath, $MsiPath)) {
+            if ($path -and (Test-Path -LiteralPath $path)) {
+                Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
     if (Test-Path -LiteralPath $SysoPath) {
         Remove-Item -LiteralPath $SysoPath -Force -ErrorAction SilentlyContinue
     }
