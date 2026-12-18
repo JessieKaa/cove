@@ -145,6 +145,22 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
+	source := pairSourceIP(r)
+	lock := s.auth.pairLimiter.sourceLock(source)
+	lock.Lock()
+	defer lock.Unlock()
+	if err := s.auth.checkPairAttempt(source); err != nil {
+		var limited *PairRateLimitError
+		if errors.As(err, &limited) {
+			seconds := int64((limited.RetryAfter + time.Second - 1) / time.Second)
+			if seconds < 1 {
+				seconds = 1
+			}
+			w.Header().Set("Retry-After", strconv.FormatInt(seconds, 10))
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": limited.Error(), "retry_after_seconds": seconds})
+			return
+		}
+	}
 	var body struct {
 		Code       string `json:"code"`
 		DeviceName string `json:"device_name"`
@@ -154,7 +170,7 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	dev, token, err := s.auth.ExchangePairingCodeForClient(body.Code, body.DeviceName, body.ClientID)
+	dev, token, err := s.auth.exchangePairingCodeFromSource(source, body.Code, body.DeviceName, body.ClientID)
 	if err == ErrInvalidPairCode {
 		writeJSONError(w, http.StatusUnauthorized, err.Error())
 		return

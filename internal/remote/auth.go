@@ -54,19 +54,21 @@ type pairingTicket struct {
 // AuthStore manages short-lived one-time pairing codes and persistent paired
 // device tokens with atomic 0600 file storage.
 type AuthStore struct {
-	mu      sync.RWMutex
-	path    string
-	devices map[string]*PairedDevice
-	tickets map[string]pairingTicket
+	mu          sync.RWMutex
+	path        string
+	devices     map[string]*PairedDevice
+	tickets     map[string]pairingTicket
+	pairLimiter *pairLimiter
 }
 
 // NewAuthStore loads paired devices from path (if it exists) and returns a
 // ready AuthStore. Empty path keeps storage in memory (useful for unit tests).
 func NewAuthStore(path string) (*AuthStore, error) {
 	s := &AuthStore{
-		path:    path,
-		devices: map[string]*PairedDevice{},
-		tickets: map[string]pairingTicket{},
+		path:        path,
+		devices:     map[string]*PairedDevice{},
+		tickets:     map[string]pairingTicket{},
+		pairLimiter: newPairLimiter(),
 	}
 	if path != "" {
 		raw, err := os.ReadFile(path)

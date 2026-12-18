@@ -266,7 +266,7 @@ func (t *RelayTunnel) connectAndServeOnce(ctx context.Context) (wasConnected boo
 	}
 
 	srv := &http.Server{
-		Handler:           t.cfg.Handler,
+		Handler:           relayHandler(t.cfg.Handler),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
