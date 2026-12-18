@@ -29,12 +29,23 @@ type collector struct {
 	interval time.Duration
 	tick     uint64
 	prev     map[string]previous
+	role     string
 }
 
 // Start starts no goroutine and emits nothing when the probe is disabled.
 func Start(ctx context.Context, r *Registry, resident ResidentSnapshot, w io.Writer) {
+	StartForRole(ctx, r, "desktop", resident, w)
+}
+
+// StartForRole is like Start but labels the collector's own process and direct
+// children with role (for example "resident" in a standalone cove serve host).
+// It still respects the COVE_PROC_STATS switch and emits nothing when disabled.
+func StartForRole(ctx context.Context, r *Registry, role string, resident ResidentSnapshot, w io.Writer) {
 	if !Enabled() {
 		return
+	}
+	if role == "" {
+		role = "desktop"
 	}
 	if r == nil {
 		r = Default
@@ -42,27 +53,29 @@ func Start(ctx context.Context, r *Registry, resident ResidentSnapshot, w io.Wri
 	if w == nil {
 		w = os.Stderr
 	}
-	c := &collector{registry: r, resident: resident, w: w, interval: Interval(), prev: map[string]previous{}}
-	go func() {
-		ticker := time.NewTicker(c.interval)
-		defer ticker.Stop()
-		if ctx.Err() == nil {
+	c := &collector{registry: r, resident: resident, w: w, interval: Interval(), prev: map[string]previous{}, role: role}
+	go c.run(ctx)
+}
+
+func (c *collector) run(ctx context.Context) {
+	ticker := time.NewTicker(c.interval)
+	defer ticker.Stop()
+	if ctx.Err() == nil {
+		c.emit(ctx)
+	}
+	for {
+		select {
+		case <-ticker.C:
 			c.emit(ctx)
-		}
-		for {
-			select {
-			case <-ticker.C:
-				c.emit(ctx)
-			case <-ctx.Done():
-				now := time.Now()
-				for _, s := range c.registry.DrainFinal() {
-					c.write(now, "finished", s, false)
-				}
-				fmt.Fprintf(c.w, "procstats summary final ticks=%d\n", c.tick)
-				return
+		case <-ctx.Done():
+			now := time.Now()
+			for _, s := range c.registry.DrainFinal() {
+				c.write(now, "finished", s, false)
 			}
+			fmt.Fprintf(c.w, "procstats summary final ticks=%d\n", c.tick)
+			return
 		}
-	}()
+	}
 }
 func (c *collector) write(now time.Time, group string, s Sample, rate bool) {
 	// The start time makes rates robust to PID reuse on Linux and across the
@@ -83,10 +96,14 @@ func (c *collector) write(now time.Time, group string, s Sample, rate bool) {
 func (c *collector) emit(ctx context.Context) {
 	c.tick++
 	now := time.Now()
-	snap := SnapshotCurrentAs(c.registry, "desktop")
+	role := c.role
+	if role == "" {
+		role = "desktop"
+	}
+	snap := SnapshotCurrentAs(c.registry, role)
 	var rs Snapshot
 	unavailable := false
-	if c.resident != nil {
+	if c.resident != nil && role != "resident" {
 		call, cancel := context.WithTimeout(ctx, c.interval)
 		var err error
 		rs, err = c.resident(call)
@@ -106,14 +123,14 @@ func (c *collector) emit(ctx context.Context) {
 		c.write(now, group, s, true)
 		count++
 	}
-	write("desktop", snap.Self)
-	if c.resident != nil && !unavailable {
+	write(role, snap.Self)
+	if c.resident != nil && !unavailable && role != "resident" {
 		write("resident", rs.Self)
 	}
 	for _, s := range snap.Children {
-		write("desktop-child", s)
+		write(role+"-child", s)
 	}
-	if c.resident != nil && !unavailable {
+	if c.resident != nil && !unavailable && role != "resident" {
 		for _, s := range rs.Children {
 			write("resident-child", s)
 		}

@@ -22,6 +22,26 @@ race or missing root. Summed group RSS/HWM is not necessarily a physical-memory
 high-water mark. Finished entries contain root rusage, not descendant totals.
 The detailed per-PID verbose mode is not implemented.
 
+## Headless server (`cove serve` / `cove-serve`)
+
+The standalone headless daemon can run its own collector:
+
+- Enable with `cove serve --proc-stats` or `COVE_PROC_STATS=1` in the server
+  environment.
+- Set `--proc-stats-interval-ms <ms>` or
+  `COVE_PROC_STATS_INTERVAL_MS=<ms>` to override the 5000 ms default; the
+  minimum is 1000 ms. The interval switch requires `--proc-stats` or
+  `COVE_PROC_STATS=1`.
+- Server output uses `resident` and `resident-child` groups and writes the
+  same `procstats <json>` / `procstats summary` lines to stderr, suitable for
+  systemd, launchd, or Windows service logs.
+- The switch is forwarded by `cove serve --print-launchd` when set before
+  generating the plist.
+- In desktop-managed `--desktop-dir` mode the desktop collector remains the
+  owner while attached; use the standalone/installed `cove-serve` service
+  (manual mode) for an always-on server-side probe. An explicit `--proc-stats`
+  flag still enables the server collector in that mode.
+
 Non-Linux platforms currently return `platform_unsupported`. Terminal final
 samples do not contain rusage. Short helper/model/auth commands are not
 systematically tracked. No arguments, environment variables, or file contents

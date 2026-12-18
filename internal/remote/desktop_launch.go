@@ -38,6 +38,8 @@ var launchAgentEnvKeys = []string{
 	"PI_CODING_AGENT_DIR",
 	"OPENCODE_CONFIG",
 	"OPENCODE_CONFIG_DIR",
+	"COVE_PROC_STATS",
+	"COVE_PROC_STATS_INTERVAL_MS",
 }
 
 func escapeXML(s string) string {

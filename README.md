@@ -210,6 +210,8 @@ cove serve --print-launchd
 
 Use `--no-tailscale` to restrict pairing advertisements to LAN only, or configure `--apns-key`, `--apns-key-id`, and `--apns-team-id` for direct iOS APNs push notifications.
 
+Enable the opt-in Linux process resource probe for the headless server with `cove serve --proc-stats` (or `COVE_PROC_STATS=1`). Use `--proc-stats-interval-ms` or `COVE_PROC_STATS_INTERVAL_MS` to change the sampling interval (default 5000 ms, minimum 1000 ms).
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |

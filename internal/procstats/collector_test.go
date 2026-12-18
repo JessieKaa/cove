@@ -122,3 +122,41 @@ func TestCollectorUnavailableAndFinal(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestCollectorResidentRoleGroups(t *testing.T) {
+	var b bytes.Buffer
+	r := &Registry{}
+	// Use a synthetic child root so the collector emits both resident and
+	// resident-child groups without relying on the test process tree.
+	r.Register(987654, 0, Labels{Kind: "agent", Provider: "synthetic"})
+	c := collector{registry: r, w: &b, interval: time.Second, prev: map[string]previous{}, role: "resident"}
+	c.emit(context.Background())
+	var groups []string
+	scanner := bufio.NewScanner(&b)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if !strings.HasPrefix(line, "procstats {") {
+			continue
+		}
+		var rec record
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "procstats ")), &rec); err != nil {
+			t.Fatal(err)
+		}
+		groups = append(groups, rec.Group)
+	}
+	hasResident, hasChild := false, false
+	for _, g := range groups {
+		if g == "resident" {
+			hasResident = true
+		}
+		if g == "resident-child" {
+			hasChild = true
+		}
+		if g == "desktop" || g == "desktop-child" {
+			t.Fatalf("server collector emitted desktop group %q: %v", g, groups)
+		}
+	}
+	if !hasResident || !hasChild {
+		t.Fatalf("missing resident groups: %v", groups)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"cove/internal/agent"
 	"cove/internal/config"
 	"cove/internal/core"
+	"cove/internal/procstats"
 )
 
 type multiFlag []string
@@ -49,10 +51,15 @@ func RunServeCLI(args []string, version string) error {
 	relayURL := fs.String("relay", os.Getenv("COVE_RELAY_URL"), "Self-hosted Cove relay server URL (e.g. https://cove.example.com)")
 	relaySecret := fs.String("relay-secret", os.Getenv("COVE_RELAY_SECRET"), "Shared secret for authenticating with the Cove relay server")
 	relayHostID := fs.String("relay-host-id", os.Getenv("COVE_RELAY_HOST_ID"), "Stable host ID registered on the relay server (auto-generated and persisted if empty)")
+	procStats := fs.Bool("proc-stats", false, "Enable opt-in process resource probe (Linux; also COVE_PROC_STATS=1)")
+	procStatsInterval := fs.Int("proc-stats-interval-ms", 0, "Process probe sampling interval in milliseconds (minimum 1000; defaults to COVE_PROC_STATS_INTERVAL_MS or 5000)")
 	var repos multiFlag
 	fs.Var(&repos, "repo", "Register a local Git repository path (repeatable)")
 
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if err := configureServeProcStats(*procStats, *procStatsInterval); err != nil {
 		return err
 	}
 
@@ -204,6 +211,18 @@ func RunServeCLI(args []string, version string) error {
 	defer host.close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	procStatsActive := procstats.Enabled() && (!auto || *procStats)
+	var procStatsCancel context.CancelFunc
+	if procStatsActive {
+		procCtx, cancel := context.WithCancel(ctx)
+		procStatsCancel = cancel
+		procstats.StartForRole(procCtx, procstats.Default, "resident", nil, os.Stderr)
+	}
+	defer func() {
+		if procStatsCancel != nil {
+			procStatsCancel()
+		}
+	}()
 	wait := func() {
 		select {
 		case <-ctx.Done():
@@ -228,6 +247,9 @@ func RunServeCLI(args []string, version string) error {
 	} else {
 		fmt.Printf("APNs Direct Push: disabled (set --apns-key, --apns-key-id, --apns-team-id to enable)\n")
 	}
+	if procStatsActive {
+		fmt.Printf("Process probe: enabled (interval %s, Linux collection; other platforms report platform_unsupported)\n", procstats.Interval())
+	}
 	fmt.Printf("\nLAN address (same Wi-Fi):\n  %s\n", AdvertisedBaseURL(lanHost))
 	if tsURL := tsStatus.BaseURL(listenPort); tsURL != "" {
 		fmt.Printf("Tailscale address (any network):\n  %s\n", tsURL)
@@ -241,6 +263,29 @@ func RunServeCLI(args []string, version string) error {
 	fmt.Printf("Pairing URI: %s\n\n", pairURI)
 
 	wait()
+	return nil
+}
+
+// configureServeProcStats applies the server probe CLI switches to the
+// process environment so procstats.Enabled/Interval and spawned agent/worker
+// registrations see the same configuration.
+func configureServeProcStats(enabled bool, intervalMS int) error {
+	if intervalMS != 0 && (intervalMS < 1000 || int64(intervalMS) > int64((1<<63-1)/time.Millisecond)) {
+		return fmt.Errorf("--proc-stats-interval-ms must be between 1000 and %d", int64((1<<63-1)/time.Millisecond))
+	}
+	if enabled {
+		if err := os.Setenv("COVE_PROC_STATS", "1"); err != nil {
+			return fmt.Errorf("enable process probe: %w", err)
+		}
+	}
+	if intervalMS > 0 {
+		if !procstats.Enabled() {
+			return fmt.Errorf("--proc-stats-interval-ms requires --proc-stats or COVE_PROC_STATS=1")
+		}
+		if err := os.Setenv("COVE_PROC_STATS_INTERVAL_MS", strconv.Itoa(intervalMS)); err != nil {
+			return fmt.Errorf("configure process probe interval: %w", err)
+		}
+	}
 	return nil
 }
 
