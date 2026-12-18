@@ -1507,8 +1507,12 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 			}
 			if !precise && e.smoothEnabled() && !e.instant && x.snap == nil && dx == 0 && dy != 0 {
 				if v, ok := x.virt.(interface{ wheelStart(float32) bool }); ok {
-					if v.wheelStart(dy) {
-						e.wheelScroll(id, 0, dy)
+					wheelDy := dy
+					if m, ok := x.virt.(interface{ wheelMultiplier() float32 }); ok {
+						wheelDy *= m.wheelMultiplier()
+					}
+					if v.wheelStart(wheelDy) {
+						e.wheelScroll(id, 0, wheelDy)
 						return true, false
 					}
 					e.stopWheel(id)
@@ -1518,7 +1522,12 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 			off, _, _ := x.virt.bar()
 			took := false
 			fn := x.onScroll
-			e.handle(func() { took = fn(hdx, hdy) })
+			wx, wy := hdx, hdy
+			if v, ok := x.virt.(interface{ wheelMultiplier() float32 }); ok && !precise {
+				scale := v.wheelMultiplier()
+				wx, wy = wx*scale, wy*scale
+			}
+			e.handle(func() { took = fn(wx, wy) })
 			if took {
 				if x.snap != nil && precise {
 					e.snap.scrolled(id)

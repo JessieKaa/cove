@@ -43,6 +43,14 @@ type virtualLayout interface {
 	bar() (off, content, view float64)
 }
 
+// wheelMultiplier preserves the default behavior for an unset scale.
+func (v *virtual[T, K]) wheelMultiplier() float32 {
+	if v.wheelScale == 0 {
+		return 1
+	}
+	return v.wheelScale
+}
+
 // virtualOverscan is how many rows a virtual container makes beyond each
 // edge of its view, for Tab to reach and assistive technology to read.
 const virtualOverscan = 2
@@ -98,9 +106,10 @@ func (r *vrow[T, K]) element() Element {
 
 // virtual is a virtual container of rows of items of type T keyed by K.
 type virtual[T any, K comparable] struct {
-	e  *engine
-	c  *Context
-	id nodeID
+	wheelScale float32
+	e          *engine
+	c          *Context
+	id         nodeID
 	// owner is the component's, which the rows' owners are made under.
 	owner *reactive.Owner
 	// wasEmpty is whether it had no rows as the children given it
