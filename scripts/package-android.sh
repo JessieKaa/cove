@@ -10,6 +10,15 @@ OUT_DIR="${2:-dist}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ANDROID_DIR="${ROOT_DIR}/mobile/android"
+if [[ "${RELEASE_REQUIRE_SIGNING:-0}" == 1 ]]; then
+  "${ROOT_DIR}/scripts/validate-release-tag.sh" mobile "$TAG"
+  for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_RELEASE_CERT_SHA256; do
+    [[ -n "${!var:-}" ]] || { echo "Release requires $var" >&2; exit 1; }
+  done
+  [[ "${ANDROID_RELEASE_CERT_SHA256}" =~ ^[0-9a-fA-F]{64}$ ]] || { echo 'Invalid pinned Android certificate SHA-256' >&2; exit 1; }
+else
+  echo 'Development APK is not a release or updater asset.'
+fi
 OUT_ABS="${OUT_DIR}"
 if [[ "${OUT_ABS}" != /* ]]; then
   OUT_ABS="${ROOT_DIR}/${OUT_ABS}"
@@ -21,6 +30,7 @@ mkdir -p "${OUT_ABS}"
 # Encoding channel order (alpha < beta < rc < final) into the low 3 digits guarantees
 # smooth in-place upgrades from prereleases to final releases and satisfies Google Play.
 CLEAN_TAG="${TAG#android-}"
+CLEAN_TAG="${CLEAN_TAG#ios-}"
 CLEAN_TAG="${CLEAN_TAG#mobile-}"
 VERSION_NAME="${CLEAN_TAG#v}"
 CORE_VER="${VERSION_NAME%%-*}"
@@ -92,6 +102,20 @@ if [[ ! -f "${APK_SRC}" ]]; then
   exit 1
 fi
 
-APK_DST="${OUT_ABS}/Cove-${TAG}-android.apk"
+if [[ "${RELEASE_REQUIRE_SIGNING:-0}" == 1 ]]; then
+  APKSIGNER="${ANDROID_HOME:?ANDROID_HOME required}/build-tools/36.0.0/apksigner"
+  [[ -x "$APKSIGNER" ]] || { echo 'apksigner missing' >&2; exit 1; }
+  CERT_INFO="$("$APKSIGNER" verify --verbose --print-certs "$APK_SRC")"
+  printf '%s\n' "$CERT_INFO"
+  # Require exactly one signer and pin the prior release certificate fingerprint.
+  [[ $(printf '%s\n' "$CERT_INFO" | grep -c '^Signer #[0-9]* certificate SHA-256 digest:') == 1 ]]
+  ! printf '%s\n' "$CERT_INFO" | grep -qi 'certificate DN:.*Android Debug'
+  DIGEST="$(printf '%s\n' "$CERT_INFO" | awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}')"
+  [[ "${DIGEST,,}" == "${ANDROID_RELEASE_CERT_SHA256,,}" ]] || { echo 'Android certificate mismatch' >&2; exit 1; }
+fi
+
+ASSET_TAG="$TAG"
+if [[ "${RELEASE_REQUIRE_SIGNING:-0}" != 1 ]]; then ASSET_TAG="dev-${TAG}"; fi
+APK_DST="${OUT_ABS}/Cove-${ASSET_TAG}-android.apk"
 cp "${APK_SRC}" "${APK_DST}"
 ls -lh "${APK_DST}"

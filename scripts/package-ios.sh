@@ -35,10 +35,16 @@ if [[ -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_API_KEY_P8:-}" && -n "${APPLE_API_K
   HAS_SIGNED_CREDS=true
 fi
 
+if [[ "${RELEASE_REQUIRE_SIGNING:-0}" == 1 ]]; then
+  "${ROOT_DIR}/scripts/validate-release-tag.sh" mobile "$TAG"
+  [[ "$HAS_SIGNED_CREDS" == true ]] || { echo 'Release requires iOS signing credentials' >&2; exit 1; }
+fi
+
 # Derive numeric MARKETING_VERSION (X.Y.Z) from ios-vX.Y.Z(-beta.N) / mobile-vX.Y.Z
 # (stripping any prerelease suffix so multiple TestFlight betas can share one
 # marketing version until App Store submission).
 CLEAN_TAG="${TAG#ios-}"
+CLEAN_TAG="${CLEAN_TAG#android-}"
 CLEAN_TAG="${CLEAN_TAG#mobile-}"
 CLEAN_TAG="${CLEAN_TAG#v}"
 CORE_VER="${CLEAN_TAG%%-*}"
@@ -218,7 +224,16 @@ PLIST
     exit 1
   fi
 
+  # Verify the exported artifact, not only the unsigned archive.
+  VERIFY_DIR="${WORK_TMP}/verify"
+  mkdir -p "$VERIFY_DIR"
+  unzip -q "$SIGNED_IPA" -d "$VERIFY_DIR"
+  apps=("$VERIFY_DIR"/Payload/*.app)
+  [[ ${#apps[@]} == 1 && -d "${apps[0]}" ]] || { echo 'Invalid IPA payload' >&2; exit 1; }
+  codesign --verify --deep --strict "${apps[0]}"
+  codesign -dv "${apps[0]}" 2>&1 | grep -q 'Authority='
   IPA_DST="${OUT_ABS}/Cove-${TAG}-ios.ipa"
+  if [[ "${RELEASE_REQUIRE_SIGNING:-0}" != 1 ]]; then IPA_DST="${OUT_ABS}/Cove-dev-${TAG}-ios.ipa"; fi
   cp "${SIGNED_IPA}" "${IPA_DST}"
   ls -lh "${IPA_DST}"
 
@@ -262,7 +277,7 @@ else
   PAYLOAD_DIR="${WORK_TMP}/Payload"
   mkdir -p "${PAYLOAD_DIR}"
   cp -R "${APP_BUNDLE}" "${PAYLOAD_DIR}/"
-  IPA_DST="${OUT_ABS}/Cove-${TAG}-ios-unsigned.ipa"
+  IPA_DST="${OUT_ABS}/Cove-dev-${TAG}-ios-unsigned.ipa"
   (
     cd "${WORK_TMP}"
     zip -qry "${IPA_DST}" Payload
