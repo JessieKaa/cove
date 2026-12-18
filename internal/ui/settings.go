@@ -890,6 +890,7 @@ func (a *App) renderSettingsRemote(pal components.Palette, q string) bool {
 }
 
 func (a *App) renderSettingsAppearance(pal components.Palette, q string) bool {
+	smoothTitle, smoothDesc := a.t("settings.appearance.smoothScrolling"), a.t("settings.appearance.smoothScrollingDesc")
 	themeTitle, themeDesc := a.t("settings.appearance.theme"), a.t("settings.appearance.themeDesc")
 	densTitle, densDesc := a.t("settings.appearance.density"), a.t("settings.appearance.densityDesc")
 	diffTitle, diffDesc := a.t("settings.appearance.diffLayout"), a.t("settings.appearance.diffLayoutDesc")
@@ -897,18 +898,31 @@ func (a *App) renderSettingsAppearance(pal components.Palette, q string) bool {
 	uiFontTitle, uiFontDesc := a.t("settings.appearance.uiFont"), a.t("settings.appearance.uiFontDesc")
 	monoFontTitle, monoFontDesc := a.t("settings.appearance.monoFont"), a.t("settings.appearance.monoFontDesc")
 
+	showSmooth := matchesQuery(q, smoothTitle, smoothDesc, "scroll", "smooth", "平滑", "滚动", "动效")
 	showTheme := matchesQuery(q, themeTitle, themeDesc, "light", "dark", "system")
 	showDens := matchesQuery(q, densTitle, densDesc, "compact", "comfortable")
 	showDiff := matchesQuery(q, diffTitle, diffDesc, "unified", "split", "diff")
 	showSize := matchesQuery(q, sizeTitle, sizeDesc, "font", "size", "zoom", "scale", "typography", "字号", "字体", "大小")
 	showUIFont := matchesQuery(q, uiFontTitle, uiFontDesc, a.UIFont, "font", "family", "typeface", "interface", "sans", "字体")
 	showMonoFont := matchesQuery(q, monoFontTitle, monoFontDesc, a.MonoFont, "font", "code", "mono", "monospace", "terminal", "代码", "等宽", "字体")
-	if !showTheme && !showDens && !showDiff && !showSize && !showUIFont && !showMonoFont {
+	if !showSmooth && !showTheme && !showDens && !showDiff && !showSize && !showUIFont && !showMonoFont {
 		return false
 	}
 
 	ui.Column().Key("sec-appearance").Style(s.Width(s.Fill)).Children(func() {
 		renderSettingsSectionHeader(pal, a.t("settings.nav.appearance"), a.t("settings.appearance.subtitle"))
+
+		if showSmooth {
+			components.SettingRow(pal, smoothTitle, smoothDesc, func() {
+				components.Switch(pal, "set-smooth-scrolling", a.sig.smoothScrolling, smoothTitle, func(on bool) {
+					a.SmoothScrolling = on
+					a.ApplySmoothScrolling()
+					a.savePreferences()
+					a.markSettings()
+					a.markChat()
+				})
+			})
+		}
 
 		if showTheme {
 			components.SettingRow(pal, themeTitle, themeDesc, func() {

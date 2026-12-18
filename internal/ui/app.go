@@ -204,6 +204,7 @@ type App struct {
 	// Persistent Cove Bots state & preferences.
 	bots                   *botsUIState
 	BotsDir                string
+	SmoothScrolling        bool
 	TUIEnabled             bool
 	BotsResidentEnabled    bool
 	BotsMobilePushNeedsYou bool
@@ -340,6 +341,7 @@ func NewApp() *App {
 		SidebarWidth:           defaultSidebarWidth,
 		DiffWidth:              410,
 		ShowDiff:               false,
+		SmoothScrolling:        true,
 		TUIEnabled:             true,
 		BotsResidentEnabled:    true,
 		BotsMobilePushNeedsYou: true,
@@ -415,6 +417,16 @@ func NewApp() *App {
 	return a
 }
 
+// ApplySmoothScrolling applies the app preference when the window supports it.
+func (a *App) ApplySmoothScrolling() {
+	if a.Win == nil {
+		return
+	}
+	if w, ok := any(a.Win).(interface{ SetSmoothScrolling(bool) }); ok {
+		w.SetSmoothScrolling(a.SmoothScrolling)
+	}
+}
+
 // ApplyPreferences loads persisted onboarding/language/agent settings into App.
 func (a *App) ApplyPreferences(path string, p config.Preferences) {
 	a.PrefsPath = path
@@ -470,6 +482,7 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 	a.ExternalSyncIncludeArchived = p.ExternalSyncIncludeArchived
 	a.ExternalSyncOrcaPath = strings.TrimSpace(p.ExternalSyncOrcaPath)
 	a.ExternalSyncT3CodePath = strings.TrimSpace(p.ExternalSyncT3CodePath)
+	a.SmoothScrolling = p.SmoothScrollOn()
 	a.TUIEnabled = p.TUIOn()
 	a.BotsResidentEnabled = p.BotsResidentOn()
 	a.BotsMobilePushNeedsYou = p.BotsMobilePushOn()
@@ -1444,6 +1457,7 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 		ExternalSyncIncludeArchived: a.ExternalSyncIncludeArchived,
 		ExternalSyncOrcaPath:        strings.TrimSpace(a.ExternalSyncOrcaPath),
 		ExternalSyncT3CodePath:      strings.TrimSpace(a.ExternalSyncT3CodePath),
+		SmoothScrolling:             boolPtr(a.SmoothScrolling),
 		TUIEnabled:                  boolPtr(a.TUIEnabled),
 		BotsResidentEnabled:         boolPtr(a.BotsResidentEnabled),
 		BotsMobilePushNeedsYou:      boolPtr(a.BotsMobilePushNeedsYou),

@@ -843,6 +843,8 @@
   "settings.general.setupGuideDesc": "Reopen the 2-step language and agent onboarding wizard.",
   "settings.general.reopenGuide": "Open guide",
   "settings.appearance.subtitle": "How Cove looks for you on this device.",
+  "settings.appearance.smoothScrolling": "Smooth scrolling",
+  "settings.appearance.smoothScrollingDesc": "Animate wheel scrolling, follow and jumps. When off, they scroll immediately; system Reduce Motion still takes priority.",
   "settings.appearance.theme": "Theme",
   "settings.appearance.themeDesc": "Match the system appearance or pick one.",
   "settings.appearance.themeLight": "Light",

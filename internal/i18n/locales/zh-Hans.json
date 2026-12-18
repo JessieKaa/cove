@@ -843,6 +843,8 @@
   "settings.general.setupGuideDesc": "重新打开两步语言与 Agent 选择向导。",
   "settings.general.reopenGuide": "打开引导",
   "settings.appearance.subtitle": "控制 Cove 在本设备上的视觉表现。",
+  "settings.appearance.smoothScrolling": "平滑滚动",
+  "settings.appearance.smoothScrollingDesc": "为滚轮滚动、自动跟随和跳转启用动画；关闭后立即滚动。系统“减少动态效果”仍优先。",
   "settings.appearance.theme": "主题",
   "settings.appearance.themeDesc": "跟随系统明暗外观，或手动指定一种。",
   "settings.appearance.themeLight": "浅色",
