@@ -45,22 +45,74 @@ func (req RunRequest) resolveCLI(name string) (string, error) {
 		return ResolveCLI(name)
 	}
 	path := req.getenv("PATH")
+	pathext := req.getenv("PATHEXT")
 	lookPath := func(name string) (string, error) {
-		for _, dir := range filepath.SplitList(path) {
-			if !filepath.IsAbs(dir) {
-				continue
-			}
-			executable := filepath.Join(dir, name)
-			if info, err := os.Stat(executable); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
-				return executable, nil
-			}
-		}
-		return "", exec.ErrNotFound
+		return lookPathInEnv(name, path, pathext, runtime.GOOS)
 	}
 	if name == "doubao" {
 		return resolveDoubaoBinary(runtime.GOOS, req.getenv, lookPath)
 	}
 	return resolveCLI(name, lookPath, path)
+}
+
+// lookPathInEnv mirrors exec.LookPath against an explicitly supplied PATH so a
+// background service can resolve the caller's CLIs. On Windows bare names
+// expand through PATHEXT (codebuddy -> codebuddy.exe) and regular files never
+// carry POSIX execute bits (Go reports them as 0666), so the mode check is
+// skipped there.
+func lookPathInEnv(name, path, pathext, goos string) (string, error) {
+	names := []string{name}
+	if goos == "windows" && filepath.Ext(name) == "" {
+		for _, ext := range windowsSearchExts(pathext) {
+			names = append(names, name+ext)
+		}
+	}
+	for _, dir := range filepath.SplitList(path) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		for _, candidate := range names {
+			executable := filepath.Join(dir, candidate)
+			info, err := os.Stat(executable)
+			if err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			if goos != "windows" && info.Mode().Perm()&0111 == 0 {
+				continue
+			}
+			return executable, nil
+		}
+	}
+	return "", exec.ErrNotFound
+}
+
+// windowsSearchExts returns PATHEXT entries in order, keeping the standard
+// Windows executable suffixes even when the caller's PATHEXT is missing them.
+func windowsSearchExts(pathext string) []string {
+	seen := make(map[string]bool)
+	var out []string
+	add := func(ext string) {
+		ext = strings.TrimSpace(ext)
+		if ext == "" {
+			return
+		}
+		if !strings.HasPrefix(ext, ".") {
+			ext = "." + ext
+		}
+		key := strings.ToUpper(ext)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, ext)
+	}
+	for _, ext := range strings.Split(pathext, ";") {
+		add(ext)
+	}
+	for _, ext := range []string{".COM", ".EXE", ".BAT", ".CMD"} {
+		add(ext)
+	}
+	return out
 }
 
 // HydrateShellPATH enriches the current process PATH with the user's shell /

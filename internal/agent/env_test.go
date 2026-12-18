@@ -378,3 +378,49 @@ func TestRunEnvironmentResolvesCallerCLI(t *testing.T) {
 		t.Fatal("child environment modified the caller's snapshot")
 	}
 }
+
+// A Windows background service resolves the caller's CLIs through PATH +
+// PATHEXT without POSIX execute bits, since Go reports regular Windows files
+// as mode 0666.
+func TestLookPathInEnvWindowsPATHEXT(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "synthetic-agent.exe")
+	if err := os.WriteFile(bin, []byte("synthetic executable"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := lookPathInEnv("synthetic-agent", dir, ".exe;.cmd", "windows")
+	if err != nil || got != bin {
+		t.Fatalf("resolve windows PATHEXT CLI = %q, %v, want %q", got, err, bin)
+	}
+	// POSIX lookups keep requiring the execute bit.
+	if _, err := lookPathInEnv("synthetic-agent", dir, "", "linux"); err == nil {
+		t.Fatal("expected linux lookup to reject a non-executable file")
+	}
+}
+
+func TestRunEnvironmentHonorsCallerPATHEXT(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("windows-only PATHEXT resolution")
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "synthetic-agent.exe")
+	if err := os.WriteFile(bin, []byte("synthetic executable"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	req := RunRequest{Environment: []string{"PATH=" + dir, "PATHEXT=.EXE;.CMD"}}
+	got, err := req.resolveCLI("synthetic-agent")
+	if err != nil || got != bin {
+		t.Fatalf("resolve caller CLI = %q, %v, want %q", got, err, bin)
+	}
+}
+
+func TestWindowsSearchExtsKeepsStandardSuffixes(t *testing.T) {
+	got := windowsSearchExts(".CMD;.PS1")
+	want := []string{".CMD", ".PS1", ".COM", ".EXE", ".BAT"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("windowsSearchExts() = %v, want %v", got, want)
+	}
+	if got := windowsSearchExts(""); !slices.Equal(got, []string{".COM", ".EXE", ".BAT", ".CMD"}) {
+		t.Fatalf("windowsSearchExts(empty) = %v", got)
+	}
+}
