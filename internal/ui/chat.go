@@ -20,7 +20,7 @@ import (
 )
 
 // chatWheelScale keeps the main conversation's discrete wheel step adjustable.
-const chatWheelScale = 1.8
+const chatWheelScale = 2.0
 
 func (a *App) renderChatPane(pal components.Palette, pane *ChatPane, topLeft, topRight bool) {
 	if pane.activeTabKey == nil {
