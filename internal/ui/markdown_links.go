@@ -910,18 +910,24 @@ func (a *App) remoteMarkdownOptions() *markdown.Options {
 		Math:       a.MarkdownOpts.Math,
 		InlineMath: a.MarkdownOpts.InlineMath,
 		OnLink: func(rawURL string) {
+			if hasLinkControl(rawURL) {
+				return
+			}
 			dest := cleanMarkdownDest(rawURL)
 			lower := strings.ToLower(dest)
 			if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "mailto:") {
-				a.openExternalURL(dest)
+				a.openUntrustedWebLink(dest)
 			}
 		},
 		LinkMenu: func(m *ui.Menu, rawURL string) {
+			if hasLinkControl(rawURL) {
+				return
+			}
 			dest := cleanMarkdownDest(rawURL)
 			lower := strings.ToLower(dest)
 			if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "mailto:") {
 				m.Item(a.t("link.openInBrowser")).OnClick(func() {
-					a.openExternalURL(dest)
+					a.openUntrustedWebLink(dest)
 				})
 				m.Item(a.t("link.copyURL")).OnClick(func() {
 					a.writeClipboardText(dest)
@@ -941,6 +947,9 @@ func (a *App) buildMarkdownLinkMenu(m *ui.Menu, rawURL string) {
 }
 
 func (a *App) buildMarkdownLinkMenuFrom(m *ui.Menu, pane *ChatPane, th *Thread, rawURL string) {
+	if hasLinkControl(rawURL) {
+		return
+	}
 	dest := cleanMarkdownDest(rawURL)
 	if dest == "" || strings.HasPrefix(dest, "#") {
 		return
@@ -963,6 +972,11 @@ func (a *App) buildMarkdownLinkMenuFrom(m *ui.Menu, pane *ChatPane, th *Thread, 
 	}
 
 	if isLocal {
+		resolved, inside, ok := checkedMarkdownPath(worktree, localPath)
+		if !ok || !inside {
+			return
+		}
+		localPath = resolved
 		openLabel := a.t("link.openFile")
 		if textFile && a.canPreviewFileLink(th) {
 			openLabel = a.t("link.previewInPanel")
@@ -992,7 +1006,7 @@ func (a *App) buildMarkdownLinkMenuFrom(m *ui.Menu, pane *ChatPane, th *Thread, 
 
 	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "mailto:") {
 		m.Item(a.t("link.openInBrowser")).OnClick(func() {
-			a.openExternalURL(dest)
+			a.openUntrustedWebLink(dest)
 		})
 		m.Item(a.t("link.copyURL")).OnClick(func() {
 			a.writeClipboardText(dest)

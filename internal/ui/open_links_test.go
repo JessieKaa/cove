@@ -1,0 +1,62 @@
+package coveui
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/plugins/terminal"
+)
+
+func TestTerminalSecurityOptions(t *testing.T) {
+	a := NewApp()
+	defer a.Close()
+	for _, kind := range []string{"terminal-tray", "agent-tui"} {
+		o := a.terminalOptionsFor("/tmp", nil, nil, kind)
+		if !o.NoClipboardWrite || o.ClipboardRead != terminal.ClipboardDeny || o.OpenLink == nil {
+			t.Fatalf("unsafe terminal options for %s", kind)
+		}
+		if !o.OpenLink("javascript:alert(1)") {
+			t.Fatal("terminal fallback could open unsafe link")
+		}
+	}
+}
+func TestUntrustedLinkConfirmation(t *testing.T) {
+	a, tester := newHeadlessApp(false, "en")
+	defer a.Close()
+	var opened string
+	a.openURLFunc = func(s string) { opened = s }
+	a.openUntrustedWebLink("javascript:alert(1)")
+	if opened != "" || a.linkConfirmOpen.Get() {
+		t.Fatal("invalid URL reached opener")
+	}
+	a.openUntrustedWebLink("https://example.org/path")
+	tester.Frame()
+	if opened != "" || !tester.HasText("https://example.org/path") {
+		t.Fatal("missing confirmation or premature open")
+	}
+	if err := tester.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	if opened != "https://example.org/path" {
+		t.Fatalf("opened %q", opened)
+	}
+}
+
+func TestCheckedMarkdownPath(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	f := filepath.Join(outside, "target")
+	if err := os.WriteFile(f, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "escape")
+	if err := os.Symlink(f, link); err != nil {
+		t.Skip(err)
+	}
+	if _, _, ok := checkedMarkdownPath(root, link); ok {
+		t.Fatal("symlink escape accepted")
+	}
+	if _, inside, ok := checkedMarkdownPath(root, f); !ok || inside {
+		t.Fatal("explicit outside path not classified")
+	}
+}

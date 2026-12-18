@@ -2,6 +2,7 @@ package coveui
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -442,7 +443,11 @@ func (a *App) openToolFileDiff(pane *ChatPane, t *Thread, m *Message, ref *toolF
 	// Non-git workspace or local file outside git (e.g. quick chat / local temp file):
 	// load read-only preview directly when the file exists on disk.
 	if absPath := resolveToolFilePath(t.WorktreePath, ref); absPath != "" {
-		if preview := readLocalPreviewFile(absPath, relPath); preview != nil {
+		resolved, inside, ok := checkedMarkdownPath(t.WorktreePath, absPath)
+		if !ok || !inside {
+			return false
+		}
+		if preview := readLocalPreviewFile(resolved, relPath); preview != nil {
 			a.ActiveThreadID = t.ID
 			a.setPreviewFile(t.ID, preview)
 			a.ShowDiff = true
@@ -469,6 +474,18 @@ func (a *App) openToolFile(t *Thread, ref *toolFileRef) bool {
 	if absPath == "" {
 		return false
 	}
+	resolved, inside, ok := checkedMarkdownPath(wt, absPath)
+	if !ok {
+		return false
+	}
+	if !inside {
+		if !filepath.IsAbs(expandHome(ref.RelPath)) {
+			return false
+		}
+		a.openLocalPath(resolved)
+		return true
+	}
+	absPath = resolved
 	st, err := os.Stat(absPath)
 	if err != nil || st.IsDir() {
 		return false
@@ -483,6 +500,6 @@ func (a *App) openToolFile(t *Thread, ref *toolFileRef) bool {
 		a.openLocalFileInEditor(absPath, startLine, 0)
 		return true
 	}
-	a.openExternalURL(absPath)
+	a.openLocalPath(absPath)
 	return true
 }

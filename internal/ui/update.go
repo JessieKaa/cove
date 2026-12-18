@@ -5,15 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
 	"cove/internal/components"
-	"cove/internal/process"
 	"cove/internal/remote"
+	"cove/internal/security"
 	"cove/internal/updater"
 
 	"github.com/egoist/mygo"
@@ -348,29 +347,15 @@ func (a *App) finishApplyStagedUpdate(stopRuns bool) {
 	mygo.App.Quit()
 }
 
-func (a *App) openExternalURL(url string) {
-	if strings.TrimSpace(url) == "" {
+func (a *App) openExternalURL(raw string) {
+	if _, err := (security.URLPolicy{AllowHTTP: true, AllowMail: true}).ValidateWebURL(raw); err != nil {
 		return
 	}
 	if a.openURLFunc != nil {
-		a.openURLFunc(url)
+		a.openURLFunc(raw)
 		return
 	}
-	go func() {
-		var cmd *exec.Cmd
-		switch runtime.GOOS {
-		case "darwin":
-			cmd = exec.Command("open", url)
-		case "windows":
-			cmd = exec.Command("cmd", "/c", "start", "", url)
-			process.HideConsoleWindow(cmd)
-		default:
-			cmd = exec.Command("xdg-open", url)
-		}
-		if err := cmd.Start(); err == nil {
-			_ = cmd.Wait()
-		}
-	}()
+	openSystemTarget(raw)
 }
 
 func (a *App) shouldShowSidebarUpdatePill() bool {

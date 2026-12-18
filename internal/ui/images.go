@@ -1220,7 +1220,7 @@ func (a *App) renderMessageImageGalleryPaths(pal components.Palette, t *Thread, 
 								components.HoverTransition,
 							).
 							OnClick(func() {
-								a.openExternalURL(imgPath)
+								a.openLocalPath(imgPath)
 							})
 						extBtn.Children(func() {
 							ui.Icon(icons.external).Style(style.FontSize(12), style.TextColor(pal.TextMuted))
@@ -1785,7 +1785,11 @@ func (a *App) renderImageLightbox(pal components.Palette) {
 									style.Hover(style.Background(pal.SurfaceHover)),
 									components.HoverTransition,
 								).OnClick(func() {
-									a.openExternalURL(imgTarget)
+									if strings.HasPrefix(strings.ToLower(imgTarget), "http://") || strings.HasPrefix(strings.ToLower(imgTarget), "https://") {
+										a.openUntrustedWebLink(imgTarget)
+									} else {
+										a.openLocalPath(imgTarget)
+									}
 								})
 								openBtn.Children(func() {
 									ui.Icon(icons.external).Style(style.FontSize(12), style.TextColor(pal.TextSecondary))
