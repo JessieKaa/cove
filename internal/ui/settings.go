@@ -914,7 +914,7 @@ func (a *App) renderSettingsAppearance(pal components.Palette, q string) bool {
 
 		if showSmooth {
 			components.SettingRow(pal, smoothTitle, smoothDesc, func() {
-				components.Switch(pal, "set-smooth-scrolling", a.sig.smoothScrolling, smoothTitle, func(on bool) {
+				components.Switch(pal, "set-smooth-scrolling", a.sig.smoothScrolling, a.tf("settings.toggleOption", map[string]any{"label": smoothTitle}), func(on bool) {
 					a.SmoothScrolling = on
 					a.ApplySmoothScrolling()
 					a.savePreferences()

@@ -245,6 +245,8 @@ type virtual[T any, K comparable] struct {
 	land      *track
 	landRow   int
 	landAlign style.Alignment
+	landEnd   bool
+	endAnim   Animation
 }
 
 // newVirtual makes a virtual container in c, of no rows yet.
@@ -438,6 +440,7 @@ func (v *virtual[T, K]) scroll(dx, dy float32) bool {
 	// The wheel, a finger or the keys take over from a ScrollTo on its
 	// way, which scrolls it in frames through scrollFor.
 	v.e.stopScroll(v.id)
+	v.land, v.landEnd, v.endGlide, v.endAnim = nil, false, nil, Animation{}
 	if v.side != nil {
 		if v.e.mods&Shift != 0 && dx == 0 {
 			// Shift turns the wheel sideways.
@@ -487,6 +490,7 @@ func (v *virtual[T, K]) reveal(y, h float32) {
 // put it as the glide ends.
 func (v *virtual[T, K]) glideTo(i int, align style.Alignment, a []Animation) {
 	e := v.e
+	v.landEnd = false
 	if len(a) == 0 || !e.smoothEnabled() || e.instant || !v.laid || i < 0 || i >= v.n {
 		e.stopWheel(v.id)
 		e.stopScroll(v.id)
@@ -532,7 +536,12 @@ func (v *virtual[T, K]) landed() {
 	if m := v.e.ext[v.id].motion; m != nil && m.tracks[propScroll] == v.land {
 		return
 	}
-	if !v.land.moving && !v.land.pending && v.landRow < v.n {
+	if v.landEnd {
+		// ScrollToEnd follows the current end, including rows that arrived
+		// while the glide was in flight.
+		v.want, v.wantAlign, v.wantPart = v.n-1, style.End, false
+		v.landEnd = false
+	} else if !v.land.moving && !v.land.pending && v.landRow < v.n {
 		v.want, v.wantAlign, v.wantPart = v.landRow, v.landAlign, false
 	}
 	v.land = nil
@@ -947,6 +956,16 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	// pinned says the view glides to its end, the bottom of the last row
 	// showing at bottomAt.
+	// An explicit ScrollToEnd follows the end while its glide is in flight:
+	// rows arriving or measuring while it travels must move the target.
+	if v.endGliding() {
+		target := float32(max(0, v.total()-float64(h)))
+		x := v.e.x(v.id)
+		_, oy := v.e.scrollOffset(x)
+		if math.Abs(float64(target-(oy))) > 0.5 {
+			v.e.scrollTo(v.id, 0, target, []Animation{v.endAnim})
+		}
+	}
 	pinned, bottomAt := false, 0.0
 	if v.follow {
 		if lag := v.followEnd(st.Justify); lag != 0 {

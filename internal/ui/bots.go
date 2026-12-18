@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1503,7 +1502,7 @@ func (a *App) renderBotTranscriptList(pal components.Palette, scrollKey string, 
 		ui.Effect(func() {
 			a.sig.botsRev.Get()
 			if st.forceScroll[scrollKey] {
-				scrollSt.ScrollTo(0, math.MaxFloat32, ui.Smooth)
+				list.ScrollToEnd(ui.Smooth)
 				delete(st.forceScroll, scrollKey)
 			}
 		})
@@ -1539,7 +1538,7 @@ func (a *App) renderBotTranscriptList(pal components.Palette, scrollKey string, 
 					ui.Text(a.t("chat.scrollToBottom")).Style(s.FontSize(11), s.FontWeight(components.WeightMedium), s.TextColor(pal.Text), s.SingleLine(true))
 				})
 				jump.OnClick(func() {
-					scrollSt.ScrollTo(0, math.MaxFloat32, ui.Smooth)
+					list.ScrollToEnd(ui.Smooth)
 				})
 			})
 		})

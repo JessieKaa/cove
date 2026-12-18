@@ -284,6 +284,7 @@ func TestInlineBlocksAndTerminalTray(t *testing.T) {
 	app.activeTab().ForceScrollBottom = true
 	app.Sync()
 	tester.Frame()
+	tester.Advance(time.Second)
 	if err := tester.Click("internal/api/"); err != nil {
 		t.Fatalf("click routes.go changed-files row: %v", err)
 	}
@@ -1460,6 +1461,7 @@ func TestChatAutoScrollsToBottomOnNewContent(t *testing.T) {
 	}
 	app.Sync()
 	tester.SetLocale("en") // render frame with newly appended messages
+	tester.Advance(time.Second)
 	if tab.chatScroll().MaxY() <= 0 {
 		t.Fatalf("expected scrollable chat overflow (MaxY > 0), got %v", tab.chatScroll().MaxY())
 	}
@@ -1488,8 +1490,9 @@ func TestChatAutoScrollsToBottomOnNewContent(t *testing.T) {
 	if err := tester.Click("Send"); err != nil {
 		t.Fatalf("click Send: %v", err)
 	}
+	tester.Advance(time.Second)
 	if tab.chatScroll().Y() < tab.chatScroll().MaxY()-1 {
-		t.Fatalf("expected sending a message to snap back to bottom (Y=%.1f, MaxY=%.1f)", tab.chatScroll().Y(), tab.chatScroll().MaxY())
+		t.Fatalf("expected sending a message to follow back to bottom (Y=%.1f, MaxY=%.1f)", tab.chatScroll().Y(), tab.chatScroll().MaxY())
 	}
 }
 
@@ -1908,8 +1911,9 @@ func TestChatCopyRetryAndScrollToBottomButton(t *testing.T) {
 	if err := tester.Click("回到底部"); err != nil {
 		t.Fatalf("expected floating 回到底部 button when scrolled up: %v", err)
 	}
+	tester.Advance(time.Second)
 	if tab.chatScroll().Y() < tab.chatScroll().MaxY()-1 {
-		t.Fatalf("expected 回到底部 to snap to bottom (Y=%.1f, MaxY=%.1f)", tab.chatScroll().Y(), tab.chatScroll().MaxY())
+		t.Fatalf("expected 回到底部 to glide to bottom (Y=%.1f, MaxY=%.1f)", tab.chatScroll().Y(), tab.chatScroll().MaxY())
 	}
 }
 

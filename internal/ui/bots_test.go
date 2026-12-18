@@ -683,6 +683,7 @@ func TestBotTranscriptFollowEndDoesNotJumpToTopOnStreaming(t *testing.T) {
 	a.openBotChat(bot.ID, chatID)
 	tt.Frame()
 	tt.Frame()
+	tt.Advance(time.Second)
 
 	scrollKey := "chat:" + bot.ID + ":" + chatID
 	scrollSt := a.botScrollState(scrollKey)
@@ -704,6 +705,7 @@ func TestBotTranscriptFollowEndDoesNotJumpToTopOnStreaming(t *testing.T) {
 		}, false)
 		a.markBots()
 		tt.Frame()
+		tt.Advance(time.Second)
 		if scrollSt.Y() <= 0 || scrollSt.MaxY()-scrollSt.Y() > 4 {
 			t.Fatalf("chunk %d jumped away from bottom: Y=%.1f MaxY=%.1f", i, scrollSt.Y(), scrollSt.MaxY())
 		}

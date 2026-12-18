@@ -309,6 +309,7 @@ func TestClicksDuringPostTurnDiffRefresh(t *testing.T) {
 		app.onDiffRefreshDone = func() { done = true }
 		app.refreshThreadDiffsWithBaselineAsync(th, msg, baseline, false)
 		frameUntil(t, tester, "git changes", func() bool { return done })
+		tester.Advance(time.Second)
 		if len(th.Files) != 1 || !tester.HasExactText("+1") || !tester.HasText("sample.txt") {
 			t.Fatal("expected the changes and inline file list to reflect the new file")
 		}
@@ -561,12 +562,14 @@ func TestChatFollowsStreamOnlyAtBottom(t *testing.T) {
 				t.Helper()
 				if !tc.jump {
 					tester.Scroll(point, 0, 10000)
+					tester.Advance(time.Second)
 					return
 				}
 				tester.Frame()
 				if err := tester.Click("Scroll to bottom"); err != nil {
 					t.Fatal(err)
 				}
+				tester.Advance(time.Second)
 			}
 			stream := func() {
 				t.Helper()
@@ -590,6 +593,7 @@ func TestChatFollowsStreamOnlyAtBottom(t *testing.T) {
 				a.applyAgentEvent(th, msg, agent.Event{Kind: agent.EventText, Text: "Concurrent output.\n\n"}, nil, false)
 			}
 			tester.Scroll(point, 0, -tc.delta)
+			tester.Advance(300 * time.Millisecond)
 			y := scroll.Y()
 			if y >= scroll.MaxY() {
 				t.Fatal("scroll did not move away from the bottom")

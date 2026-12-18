@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -943,7 +942,7 @@ func (r *remoteWorkspace) renderRemoteBotTranscript(pal components.Palette, rb *
 		ui.Effect(func() {
 			rb.rev.Get()
 			if rb.forceScroll[scrollKey] {
-				scrollSt.ScrollTo(0, math.MaxFloat32, ui.Smooth)
+				list.ScrollToEnd(ui.Smooth)
 				delete(rb.forceScroll, scrollKey)
 			}
 		})

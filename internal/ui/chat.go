@@ -168,7 +168,7 @@ func (a *App) renderChatPane(pal components.Palette, pane *ChatPane, topLeft, to
 							ui.Effect(func() {
 								a.trackChat(&t.outputRev)
 								if tab.ForceScrollBottom {
-									st.ScrollTo(0, math.MaxFloat32, ui.Smooth)
+									list.ScrollToEnd(ui.Smooth)
 									tab.ForceScrollBottom = false
 								}
 							})
@@ -212,7 +212,7 @@ func (a *App) renderChatPane(pal components.Palette, pane *ChatPane, topLeft, to
 								})
 								jump.OnClick(func() {
 									if pane.chatList != nil {
-										st.ScrollTo(0, math.MaxFloat32, ui.Smooth)
+										pane.chatList.ScrollToEnd(ui.Smooth)
 									}
 								})
 							})

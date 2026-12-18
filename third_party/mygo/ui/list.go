@@ -761,15 +761,18 @@ func (l *ListElement[T, K]) ScrollToEnd(a ...Animation) {
 		return
 	}
 	v := l.v
-	v.following, v.lagFrom, v.endGlide = true, 0, nil
+	v.following, v.lagFrom, v.endGlide, v.landEnd, v.endAnim = true, 0, nil, false, Animation{}
 	if len(a) == 0 {
 		v.e.stopWheel(v.id)
 		v.e.stopScroll(v.id)
+		v.land = nil
 		v.show(v.n-1, style.End)
 	} else {
+		v.endAnim = a[0]
 		v.glideTo(v.n-1, style.End, a)
 		if m := v.e.ext[v.id].motion; m != nil {
 			v.endGlide = m.tracks[propScroll]
+			v.landEnd = v.endGlide != nil
 		}
 	}
 }
