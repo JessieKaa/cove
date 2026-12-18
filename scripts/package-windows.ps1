@@ -94,13 +94,17 @@ function New-TerminalOverlay {
 }
 
 $RequireSigning = $env:RELEASE_REQUIRE_SIGNING -eq '1'
+$AllowUnsignedRelease = $env:RELEASE_ALLOW_UNSIGNED -eq '1'
 if ($RequireSigning -and [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PFX)) {
     throw 'Release signing requires WINDOWS_CERTIFICATE_PFX.'
 }
-if (-not $RequireSigning) {
+if (-not $RequireSigning -and -not $AllowUnsignedRelease) {
     # Development builds cannot be mistaken for updater assets.
     $Version = "dev-$Version"
     Write-Warning 'Development build: not a release or updater asset.'
+} elseif (-not $RequireSigning) {
+    # Fork releases ship updater-compatible asset names without Authenticode signing.
+    Write-Warning 'Unsigned release build: WINDOWS_CERTIFICATE_PFX is not set; artifacts are not Authenticode-signed.'
 }
 
 $RootDir = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path

@@ -12,4 +12,4 @@ case "$mode" in
   mobile) case "$tag" in android-*|ios-*|mobile-*) version=${tag#*-} ;; *) exit 1 ;; esac ;;
   *) exit 1 ;;
 esac
-printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$'
+printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-((alpha|beta|rc)\.[0-9]+|fork))?$'

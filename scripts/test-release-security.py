@@ -14,10 +14,11 @@ def run(*args, env=None):
 
 class ReleaseSecurity(unittest.TestCase):
     def test_tags(self):
-        valid = [('desktop', 'v1.2.3'), ('desktop', 'v123.0.1-rc.9'),
+        valid = [('desktop', 'v1.2.3'), ('desktop', 'v123.0.1-rc.9'), ('desktop', 'v1.2.3-fork'),
                  ('mobile', 'ios-v1.2.3-alpha.1'), ('mobile', 'android-v0.0.0-beta.2'),
                  ('mobile', 'mobile-v1.2.3')]
         invalid = ['', 'v1.2', 'v1.2.3-rc', 'v1.2.3-rc.1\n', 'v1.2.3&x',
+                   'v1.2.3-fork.1', 'v1.2.3-fork2', 'v1.2.3-FORK',
                    'v1.2.3|x', 'v1.2.3$(x)', 'v1.2.3`x`', 'v1.2.3;x',
                    'v1.2.3 x', 'v1.2.3\r', 'v1.2.3_foo', 'v1.2.3-é', 'v'+'1'*81+'.2.3']
         for mode, tag in valid:

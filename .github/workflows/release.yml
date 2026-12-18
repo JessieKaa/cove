@@ -153,7 +153,9 @@ jobs:
           WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
           RELEASE_TAG: ${{ needs.verify.outputs.tag }}
           RELEASE_ARCH: ${{ matrix.arch }}
-          RELEASE_REQUIRE_SIGNING: "1"
+          # Fork releases have no Authenticode certificate; sign only when one is configured.
+          RELEASE_REQUIRE_SIGNING: ${{ secrets.WINDOWS_CERTIFICATE_PFX != '' && '1' || '0' }}
+          RELEASE_ALLOW_UNSIGNED: ${{ secrets.WINDOWS_CERTIFICATE_PFX == '' && '1' || '0' }}
         shell: pwsh
         run: |
           .\scripts\package-windows.ps1 `
