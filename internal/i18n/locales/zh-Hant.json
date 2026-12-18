@@ -1,4 +1,6 @@
 {
+  "image.openBrowser": "在瀏覽器開啟",
+  "image.dataHint": "未載入內嵌圖片；可從訊息複製來源。",
   "doubao.unknown": "狀態未知",
   "doubao.checking": "正在檢查…",
   "doubao.signedIn": "已登入",

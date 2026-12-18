@@ -1,4 +1,6 @@
 {
+  "image.openBrowser": "在浏览器打开",
+  "image.dataHint": "未加载内嵌图片；可从消息中复制来源。",
   "doubao.unknown": "状态未知",
   "doubao.checking": "正在检查…",
   "doubao.signedIn": "已登录",

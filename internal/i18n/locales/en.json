@@ -1,4 +1,6 @@
 {
+  "image.openBrowser": "Open in browser",
+  "image.dataHint": "Embedded image not loaded; copy its source from the message.",
   "doubao.unknown": "Status unknown",
   "doubao.checking": "Checking…",
   "doubao.signedIn": "Signed in",

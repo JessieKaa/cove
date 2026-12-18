@@ -1040,6 +1040,15 @@ func (a *App) renderMarkdownImageRow(rowKey, itemKeyPrefix string, pane *ChatPan
 						Label(item.alt)
 					ph.Children(func() {
 						ui.Text(label).Style(style.TextColor(phFg), style.FontSize(12))
+						if u, err := url.Parse(cleanedDest); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+							dest := cleanedDest
+							ui.ButtonBase().Key(fmt.Sprintf("%s-open-%d", itemKeyPrefix, k)).Label(a.t("image.openBrowser")).
+								Style(style.Cursor(style.CursorPointer)).OnClick(func() { a.openUntrustedWebLink(dest) }).Children(func() {
+								ui.Text(a.t("image.openBrowser")).Style(style.TextColor(phFg), style.FontSize(12))
+							})
+						} else if isRemoteOrDataImageURL(cleanedDest) {
+							ui.Text(a.t("image.dataHint")).Style(style.TextColor(phFg), style.FontSize(12))
+						}
 					})
 					continue
 				}

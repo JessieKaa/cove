@@ -1,4 +1,6 @@
 {
+  "image.openBrowser": "Im Browser öffnen",
+  "image.dataHint": "Eingebettetes Bild nicht geladen; Quelle aus der Nachricht kopieren.",
   "doubao.unknown": "Status unbekannt",
   "doubao.checking": "Wird geprüft…",
   "doubao.signedIn": "Angemeldet",

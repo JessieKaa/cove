@@ -1,4 +1,6 @@
 {
+  "image.openBrowser": "ブラウザーで開く",
+  "image.dataHint": "埋め込み画像は読み込まれていません。メッセージからソースをコピーできます。",
   "doubao.unknown": "状態不明",
   "doubao.checking": "確認中…",
   "doubao.signedIn": "ログイン済み",
