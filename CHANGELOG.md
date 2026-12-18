@@ -4,6 +4,12 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.43.1-fork (2026-12-18)
+
+Changes since `v0.43.0-fork`.
+
+- fix(agent): resolve caller CLIs on Windows background runs
+
 ## v0.43.0-fork (2026-12-18)
 
 Changes since `v0.43.0`.
