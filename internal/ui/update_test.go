@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,20 @@ import (
 
 	"github.com/egoist/mygo/ui"
 )
+
+type updateTestTransport struct{ server string }
+
+func (tr updateTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Hostname() == "github.com" {
+		c := r.Clone(r.Context())
+		u := *r.URL
+		u.Scheme = "http"
+		u.Host = strings.TrimPrefix(tr.server, "http://")
+		c.URL = &u
+		return http.DefaultTransport.RoundTrip(c)
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
 
 func buildTestReleaseServer(t *testing.T, version, notes string) (*httptest.Server, *updater.Client) {
 	t.Helper()
@@ -60,11 +75,11 @@ func buildTestReleaseServer(t *testing.T, version, notes string) (*httptest.Serv
 					{
 						"name":                 assetName,
 						"size":                 len(zipBytes),
-						"browser_download_url": srv.URL + "/download/" + assetName,
+						"browser_download_url": "https://github.com/download/" + assetName,
 					},
 					{
 						"name":                 updater.ChecksumAssetName,
-						"browser_download_url": srv.URL + "/download/" + updater.ChecksumAssetName,
+						"browser_download_url": "https://github.com/download/" + updater.ChecksumAssetName,
 					},
 				},
 			})
@@ -81,7 +96,7 @@ func buildTestReleaseServer(t *testing.T, version, notes string) (*httptest.Serv
 	client := &updater.Client{
 		Repo:       "murongg/cove",
 		APIBase:    srv.URL,
-		HTTPClient: srv.Client(),
+		HTTPClient: &http.Client{Transport: updateTestTransport{srv.URL}},
 		GOOS:       "darwin",
 		GOARCH:     "arm64",
 	}
@@ -99,6 +114,9 @@ func waitForUpdatePhase(t *testing.T, app *App, tester *ui.Tester, want UpdatePh
 }
 
 func TestInAppUpdateCheckDownloadStageAndRestartFlow(t *testing.T) {
+	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
+		t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	}
 	if runtime.GOOS == "windows" {
 		t.Setenv("LOCALAPPDATA", t.TempDir())
 	}

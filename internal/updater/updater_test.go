@@ -18,6 +18,26 @@ import (
 	"testing"
 )
 
+type localAssetTransport struct {
+	base   http.RoundTripper
+	server string
+}
+
+func (t localAssetTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Hostname() == "github.com" {
+		c := r.Clone(r.Context())
+		u := *r.URL
+		u.Scheme = "http"
+		u.Host = strings.TrimPrefix(t.server, "http://")
+		c.URL = &u
+		return t.base.RoundTrip(c)
+	}
+	return t.base.RoundTrip(r)
+}
+func localAssetClient(s *httptest.Server) *http.Client {
+	return &http.Client{Transport: localAssetTransport{http.DefaultTransport, s.URL}}
+}
+
 func TestCompareVersionsAndIsNewer(t *testing.T) {
 	cases := []struct {
 		a, b string
@@ -30,9 +50,9 @@ func TestCompareVersionsAndIsNewer(t *testing.T) {
 		{"v1.0.0-beta.1", "v1.0.0", -1},
 		{"v1.0.0-alpha.2", "v1.0.0-beta.1", -1},
 		{"v1.0.0-rc.2", "v1.0.0-rc.10", -1},
-		{"v1.0.0-fork", "v1.0.0", 1},
-		{"v1.0.0", "v1.0.0-fork", -1},
-		{"v1.0.0-fork", "v1.0.0-rc.1", 1},
+		{"v1.0.0-fork", "v1.0.0", -1},
+		{"v1.0.0", "v1.0.0-fork", 1},
+		{"v1.0.0-fork", "v1.0.0-rc.1", -1},
 		{"v1.0.0-fork", "v1.0.0-fork", 0},
 		{"v1.0.0-fork", "v1.0.1-alpha.1", -1},
 		{"dev", "v0.1.0", -1},
@@ -47,8 +67,8 @@ func TestCompareVersionsAndIsNewer(t *testing.T) {
 	if !IsNewer("v0.1.0", "v0.1.1") {
 		t.Fatalf("expected v0.1.1 newer than v0.1.0")
 	}
-	if !IsNewer("v0.1.0", "v0.1.0-fork") {
-		t.Fatalf("expected v0.1.0-fork newer than v0.1.0")
+	if IsNewer("v0.1.0", "v0.1.0-fork") {
+		t.Fatalf("expected prerelease to sort below stable")
 	}
 	if IsNewer("v0.2.0", "v0.1.9") {
 		t.Fatalf("expected v0.1.9 not newer than v0.2.0")
@@ -109,11 +129,11 @@ func TestCheckDownloadVerifyAndStageMacOSBundle(t *testing.T) {
 					{
 						Name:               assetName,
 						Size:               int64(len(zipBytes)),
-						BrowserDownloadURL: srv.URL + "/download/" + assetName,
+						BrowserDownloadURL: "https://github.com/download/" + assetName,
 					},
 					{
 						Name:               ChecksumAssetName,
-						BrowserDownloadURL: srv.URL + "/download/" + ChecksumAssetName,
+						BrowserDownloadURL: "https://github.com/download/" + ChecksumAssetName,
 					},
 				},
 			})
@@ -130,7 +150,7 @@ func TestCheckDownloadVerifyAndStageMacOSBundle(t *testing.T) {
 	client := &Client{
 		Repo:       "example/cove",
 		APIBase:    srv.URL,
-		HTTPClient: srv.Client(),
+		HTTPClient: localAssetClient(srv),
 		GOOS:       "darwin",
 		GOARCH:     "arm64",
 	}
@@ -147,7 +167,7 @@ func TestCheckDownloadVerifyAndStageMacOSBundle(t *testing.T) {
 	}
 
 	var maxDownloaded int64
-	destDir := t.TempDir()
+	destDir := filepath.Join(t.TempDir(), "updates")
 	archivePath, err := client.DownloadAndVerify(context.Background(), res.Release, destDir, func(downloaded, total int64) {
 		if downloaded > maxDownloaded {
 			maxDownloaded = downloaded
@@ -195,17 +215,17 @@ func TestDownloadAndVerifyRejectsChecksumMismatch(t *testing.T) {
 	defer srv.Close()
 
 	client := &Client{
-		HTTPClient: srv.Client(),
+		HTTPClient: localAssetClient(srv),
 		GOOS:       "linux",
 		GOARCH:     "amd64",
 	}
 	rel := &Release{
 		Version:     "v0.2.0",
 		AssetName:   assetName,
-		AssetURL:    srv.URL + "/download/" + assetName,
-		ChecksumURL: srv.URL + "/download/" + ChecksumAssetName,
+		AssetURL:    "https://github.com/download/" + assetName,
+		ChecksumURL: "https://github.com/download/" + ChecksumAssetName,
 	}
-	if _, err := client.DownloadAndVerify(context.Background(), rel, t.TempDir(), nil); err == nil || !strings.Contains(err.Error(), "SHA-256 verification failed") {
+	if _, err := client.DownloadAndVerify(context.Background(), rel, filepath.Join(t.TempDir(), "updates"), nil); err == nil || !strings.Contains(err.Error(), "SHA-256 verification failed") {
 		t.Fatalf("expected SHA-256 verification error, got %v", err)
 	}
 }
