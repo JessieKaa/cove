@@ -28,12 +28,19 @@ func (req RunRequest) environ() []string {
 	return append([]string{}, req.Environment...)
 }
 
+// getenv reads a key from the caller-supplied environment snapshot. Windows
+// environment names are case-insensitive and often carry mixed casing such as
+// "Path=", so compare without case there just like os.Getenv does.
 func (req RunRequest) getenv(name string) string {
 	if req.Environment == nil {
 		return os.Getenv(name)
 	}
 	for i := len(req.Environment) - 1; i >= 0; i-- {
-		if key, value, ok := strings.Cut(req.Environment[i], "="); ok && key == name {
+		key, value, ok := strings.Cut(req.Environment[i], "=")
+		if !ok {
+			continue
+		}
+		if key == name || (runtime.GOOS == "windows" && strings.EqualFold(key, name)) {
 			return value
 		}
 	}

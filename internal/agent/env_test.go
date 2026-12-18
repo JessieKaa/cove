@@ -414,6 +414,30 @@ func TestRunEnvironmentHonorsCallerPATHEXT(t *testing.T) {
 	}
 }
 
+func TestRunEnvironmentReadsMixedCaseWindowsKeys(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("windows-only mixed-case environment keys")
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "synthetic-agent.exe")
+	if err := os.WriteFile(bin, []byte("synthetic executable"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Windows environment blocks usually spell the key "Path" rather than
+	// "PATH", and os.Environ preserves that casing.
+	req := RunRequest{Environment: []string{"Path=" + dir, "PathExt=.EXE;.CMD"}}
+	got, err := req.resolveCLI("synthetic-agent")
+	if err != nil || !strings.EqualFold(got, bin) {
+		t.Fatalf("resolve caller CLI = %q, %v, want %q", got, err, bin)
+	}
+	if got := req.getenv("PATH"); got != dir {
+		t.Fatalf("getenv(PATH) = %q, want %q", got, dir)
+	}
+	if got := req.getenv("PATHEXT"); got != ".EXE;.CMD" {
+		t.Fatalf("getenv(PATHEXT) = %q", got)
+	}
+}
+
 func TestWindowsSearchExtsKeepsStandardSuffixes(t *testing.T) {
 	got := windowsSearchExts(".CMD;.PS1")
 	want := []string{".CMD", ".PS1", ".COM", ".EXE", ".BAT"}
