@@ -1491,7 +1491,7 @@ func (a *App) renderBotTranscriptList(pal components.Palette, scrollKey string, 
 				})
 			})
 		}).RowStyle(s.Width(s.Fill)).Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18, 24, 24, 24), s.Gap(14)).EstimatedRowHeight(96)
-		list.FollowEnd().Key("bots-scroll-" + scrollKey).TrackScroll(scrollSt)
+		list.FollowEnd().FollowAnimation(ui.Smooth).Key("bots-scroll-" + scrollKey).TrackScroll(scrollSt)
 		hold := list.HoldPlace
 		st.transcriptHold = hold
 		ui.OnCleanup(func() {
@@ -1503,8 +1503,7 @@ func (a *App) renderBotTranscriptList(pal components.Palette, scrollKey string, 
 		ui.Effect(func() {
 			a.sig.botsRev.Get()
 			if st.forceScroll[scrollKey] {
-				scrollSt.ScrollTo(0, math.MaxFloat32)
-				list.ScrollToEnd()
+				scrollSt.ScrollTo(0, math.MaxFloat32, ui.Smooth)
 				delete(st.forceScroll, scrollKey)
 			}
 		})
@@ -1540,8 +1539,7 @@ func (a *App) renderBotTranscriptList(pal components.Palette, scrollKey string, 
 					ui.Text(a.t("chat.scrollToBottom")).Style(s.FontSize(11), s.FontWeight(components.WeightMedium), s.TextColor(pal.Text), s.SingleLine(true))
 				})
 				jump.OnClick(func() {
-					scrollSt.ScrollTo(0, math.MaxFloat32)
-					list.ScrollToEnd()
+					scrollSt.ScrollTo(0, math.MaxFloat32, ui.Smooth)
 				})
 			})
 		})

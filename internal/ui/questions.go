@@ -568,7 +568,7 @@ func (a *App) questionForm(pal components.Palette, paneID, cardID string, tab *C
 		ui.OnCleanup(func() { delete(tab.questionTargets, qCard) })
 		if tab.jumpQuestion == qCard {
 			tab.jumpQuestion = nil
-			box.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
+			box.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start, Animation: &ui.Smooth})
 		}
 	}
 	box.Children(func() {
@@ -1125,12 +1125,12 @@ func (tab *ChatTab) revealQuestion(pane *ChatPane, th *Thread, id string) {
 		return
 	}
 	if box, ok := tab.questionTargets[c]; ok {
-		box.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
+		box.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start, Animation: &ui.Smooth})
 		return
 	}
 	// A virtualized message may not be mounted until the list scrolls there.
 	tab.jumpQuestion = c
 	if pane.chatList != nil {
-		pane.chatList.ScrollTo(index, style.Start)
+		pane.chatList.ScrollTo(index, style.Start, ui.Smooth)
 	}
 }

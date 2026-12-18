@@ -154,7 +154,7 @@ func (a *App) renderChatPane(pal components.Palette, pane *ChatPane, topLeft, to
 								// Pin each virtual row to the list viewport width so narrow split/diff
 								// panes measure row heights at the actual arrange width without overlap.
 							}).RowStyle(style.Width(style.Fill)).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(18, 22, 32, 22), style.Gap(20)).EstimatedRowHeight(120)
-							list.FollowEnd().Key("scroll-" + tab.ID).TrackScroll(st)
+							list.FollowEnd().FollowAnimation(ui.Smooth).Key("scroll-" + tab.ID).TrackScroll(st)
 							pane.chatList = list
 							ui.OnCleanup(func() {
 								if pane.chatList == list {
@@ -168,8 +168,7 @@ func (a *App) renderChatPane(pal components.Palette, pane *ChatPane, topLeft, to
 							ui.Effect(func() {
 								a.trackChat(&t.outputRev)
 								if tab.ForceScrollBottom {
-									st.ScrollTo(0, math.MaxFloat32)
-									list.ScrollToEnd()
+									st.ScrollTo(0, math.MaxFloat32, ui.Smooth)
 									tab.ForceScrollBottom = false
 								}
 							})
@@ -213,7 +212,7 @@ func (a *App) renderChatPane(pal components.Palette, pane *ChatPane, topLeft, to
 								})
 								jump.OnClick(func() {
 									if pane.chatList != nil {
-										pane.chatList.ScrollToEnd()
+										st.ScrollTo(0, math.MaxFloat32, ui.Smooth)
 									}
 								})
 							})

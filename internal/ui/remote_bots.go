@@ -932,7 +932,7 @@ func (r *remoteWorkspace) renderRemoteBotTranscript(pal components.Palette, rb *
 				})
 			})
 		}).RowStyle(s.Width(s.Fill)).Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18, 24, 24, 24), s.Gap(14)).EstimatedRowHeight(96)
-		list.FollowEnd().Key("rb-scroll-" + scrollKey).TrackScroll(scrollSt)
+		list.FollowEnd().FollowAnimation(ui.Smooth).Key("rb-scroll-" + scrollKey).TrackScroll(scrollSt)
 		if ui.Untrack(func() bool { return scrollSt.Y() < scrollSt.MaxY() }) {
 			list.HoldPlace()
 		}
@@ -943,8 +943,7 @@ func (r *remoteWorkspace) renderRemoteBotTranscript(pal components.Palette, rb *
 		ui.Effect(func() {
 			rb.rev.Get()
 			if rb.forceScroll[scrollKey] {
-				scrollSt.ScrollTo(0, math.MaxFloat32)
-				list.ScrollToEnd()
+				scrollSt.ScrollTo(0, math.MaxFloat32, ui.Smooth)
 				delete(rb.forceScroll, scrollKey)
 			}
 		})
