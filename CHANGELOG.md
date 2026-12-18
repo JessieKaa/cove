@@ -4,6 +4,14 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.44.0 (2026-12-18)
+
+Changes since `v0.43.0`.
+
+- fix(bots): resolve MCP OAuth off the UI thread and circuit-break invalid refresh tokens (#303)
+- fix(quota): support ZCode OS keychain, OAuth, team/start plans, and provider rules (#301)
+- feat(bots): render bot output stream as an interleaved chat-style timeline (#302)
+
 ## v0.43.0 (2026-12-18)
 
 Changes since `v0.42.1`.
