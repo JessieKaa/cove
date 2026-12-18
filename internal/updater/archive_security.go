@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -45,13 +46,52 @@ func (b *extractBudget) add(size int64) error {
 	b.bytes += size
 	return nil
 }
+
+// hasSymlinkComponent reports whether any element of path is a symbolic link.
+// Unlike comparing filepath.EvalSymlinks output with the input, this does not
+// reject legitimate paths whose canonical form differs only by Windows 8.3
+// short names or macOS /private prefixes.
+func hasSymlinkComponent(path string) bool {
+	clean := filepath.Clean(path)
+	volume := filepath.VolumeName(clean)
+	rest := strings.TrimPrefix(clean, volume)
+	current := volume
+	if strings.HasPrefix(rest, string(filepath.Separator)) {
+		current += string(filepath.Separator)
+		rest = strings.TrimPrefix(rest, string(filepath.Separator))
+	}
+	if current == "" {
+		current = "."
+	}
+	for _, part := range strings.Split(rest, string(filepath.Separator)) {
+		if part == "" || part == "." {
+			continue
+		}
+		current = filepath.Join(current, part)
+		fi, err := os.Lstat(current)
+		if err != nil || fi.Mode()&os.ModeSymlink != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// isPrivateDir reports whether a directory carries owner-only permissions.
+// Windows has no POSIX permission bits (Go reports 0666/0777), so only the
+// entry type is checked there.
+func isPrivateDir(fi os.FileInfo) bool {
+	if !fi.IsDir() {
+		return false
+	}
+	return runtime.GOOS == "windows" || fi.Mode().Perm()&0077 == 0
+}
+
 func validateArchiveLocation(name string) error {
 	abs, err := filepath.Abs(name)
 	if err != nil {
 		return err
 	}
-	resolved, err := filepath.EvalSymlinks(abs)
-	if err != nil || resolved != abs {
+	if hasSymlinkComponent(abs) {
 		return errors.New("archive path contains a symlink or does not exist")
 	}
 	fi, err := os.Lstat(abs)
@@ -59,7 +99,7 @@ func validateArchiveLocation(name string) error {
 		return errors.New("archive is not a regular file")
 	}
 	dir, err := os.Lstat(filepath.Dir(abs))
-	if err != nil || !dir.IsDir() || dir.Mode().Perm()&0077 != 0 {
+	if err != nil || !isPrivateDir(dir) {
 		return errors.New("archive directory is not private")
 	}
 	return nil
@@ -114,6 +154,10 @@ func preflightZip(name string) error {
 }
 func validateExtracted(root string) error {
 	var b extractBudget
+	compareRoot := root
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		compareRoot = resolved
+	}
 	return filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -133,7 +177,7 @@ func validateExtracted(root string) error {
 			if err != nil {
 				return err
 			}
-			rel, err := filepath.Rel(root, resolved)
+			rel, err := filepath.Rel(compareRoot, resolved)
 			if err != nil || rel == ".." || filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 				return errors.New("link escapes stage")
 			}
@@ -148,27 +192,32 @@ func validateStaged(s *StagedUpdate) error {
 	if err != nil || s.StageDir == "" {
 		return errors.New("invalid stage")
 	}
-	resolved, err := filepath.EvalSymlinks(root)
-	if err != nil || resolved != root {
+	if hasSymlinkComponent(root) {
 		return errors.New("invalid stage path")
 	}
 	fi, err := os.Lstat(root)
-	if err != nil || !fi.IsDir() || fi.Mode().Perm()&0077 != 0 {
+	if err != nil || !isPrivateDir(fi) {
 		return errors.New("stage is not private")
+	}
+	// Compare against the canonical stage root so Windows short names do not
+	// make staged entries look like they escape it.
+	compareRoot := root
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		compareRoot = resolved
 	}
 	newPath, err := filepath.Abs(s.NewPath)
 	if err != nil {
 		return err
 	}
 	rel, err := filepath.Rel(root, newPath)
-	if err != nil || rel == "." || rel == ".." || filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if err != nil || rel == "." || rel == ".." || filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || hasSymlinkComponent(filepath.Dir(newPath)) {
 		return errors.New("replacement outside stage")
 	}
-	resolved, err = filepath.EvalSymlinks(newPath)
+	resolved, err := filepath.EvalSymlinks(newPath)
 	if err != nil {
 		return err
 	}
-	rel, err = filepath.Rel(root, resolved)
+	rel, err = filepath.Rel(compareRoot, resolved)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return errors.New("replacement link escapes stage")
 	}

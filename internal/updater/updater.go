@@ -319,7 +319,7 @@ func (c *Client) DownloadAndVerify(ctx context.Context, rel *Release, destDir st
 		return "", err
 	}
 	info, err := os.Lstat(destDir)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0o077 != 0 {
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || (runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0) {
 		return "", errors.New("update directory is not private")
 	}
 

@@ -30,13 +30,21 @@ func normalizeEditorPreset(p string) string {
 	}
 }
 
+// isEditorEscapeRune reports whether a backslash escapes the given rune.
+// Only quotes, whitespace, and another backslash are escapable so Windows
+// paths such as C:\Users\me\app.exe survive parsing unchanged.
+func isEditorEscapeRune(r rune) bool {
+	return r == '\\' || r == '\'' || r == '"' || unicode.IsSpace(r)
+}
+
 // parseEditorCommand splits a command into argv without invoking a shell.
 func parseEditorCommand(s string) ([]string, error) {
 	var args []string
 	var b strings.Builder
 	var quote rune
 	started, escaped := false, false
-	for _, r := range s {
+	runes := []rune(s)
+	for i, r := range runes {
 		if escaped {
 			b.WriteRune(r)
 			started = true
@@ -44,7 +52,15 @@ func parseEditorCommand(s string) ([]string, error) {
 			continue
 		}
 		if r == '\\' && quote != '\'' {
-			escaped = true
+			if i+1 < len(runes) && isEditorEscapeRune(runes[i+1]) {
+				escaped = true
+				started = true
+				continue
+			}
+			if i+1 == len(runes) {
+				return nil, fmt.Errorf("editor command ends with an escape")
+			}
+			b.WriteRune(r)
 			started = true
 			continue
 		}
