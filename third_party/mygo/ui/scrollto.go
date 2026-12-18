@@ -192,7 +192,7 @@ func (e *engine) scrollTo(id nodeID, x, y float32, a []Animation) {
 	if e.snap != nil {
 		e.snap.halt(id)
 	}
-	if len(a) == 0 || e.reduceMotion || e.instant {
+	if len(a) == 0 || !e.smoothEnabled() || e.instant {
 		e.stopScroll(id)
 		e.scrollStep(id, xe, x-ox, y-oy)
 		return
@@ -254,6 +254,31 @@ func (e *engine) stopScroll(id nodeID) {
 	}
 	if m := e.ext[id].motion; m != nil {
 		m.tracks[propScroll] = nil
+	}
+}
+
+// finishScrollAnimations settles scroll tracks without affecting other motion.
+func (e *engine) finishScrollAnimations() {
+	e.wheels = nil
+	for id, x := range e.ext {
+		if id == 0 || x == nil || x.motion == nil {
+			continue
+		}
+		t := x.motion.tracks[propScroll]
+		if t == nil {
+			continue
+		}
+		goal := *t.goal()
+		ox, oy := e.scrollOffset(x)
+		t.jump(goal[:2], e.clock())
+		e.scrollStep(nodeID(id), x, float32(goal[0])-ox, float32(goal[1])-oy)
+		x.motion.tracks[propScroll] = nil
+	}
+	// Following lists may have an independent lag, settled on layout.
+	for id, x := range e.ext {
+		if id != 0 && x != nil && virtualList(x) != nil {
+			e.mark(nodeID(id), dirtyWindow|dirtyPaint)
+		}
 	}
 }
 

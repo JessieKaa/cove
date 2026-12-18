@@ -59,6 +59,17 @@ type Size struct{ Width, Height int }
 // the top-left corner of the primary display).
 type Rectangle struct{ X, Y, Width, Height int }
 
+// SetSmoothScrolling enables or disables native content scroll animations.
+// It is safe to call from any goroutine. System Reduce Motion still takes priority.
+func (w *Window) SetSmoothScrolling(on bool) {
+	onMain(func() {
+		if w.conn != nil && w.conn.SetSmoothScrolling != nil {
+			w.conn.SetSmoothScrolling(on)
+			w.contentChanged()
+		}
+	})
+}
+
 // WindowOptions configures NewWindow. The zero value is a visible,
 // resizable 800x600 window centered on screen.
 type WindowOptions struct {

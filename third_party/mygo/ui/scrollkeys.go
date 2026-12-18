@@ -165,6 +165,7 @@ func (e *engine) scrollKeyIn(id nodeID, dx, dy, page float32, end int) bool {
 		// To the next place it rests at.
 		return true
 	}
+	e.stopWheel(id)
 	if v != nil {
 		// Its wheel, which Shift would turn sideways.
 		took, mods := false, e.mods

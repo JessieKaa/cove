@@ -756,13 +756,22 @@ func (l *ListElement[T, K]) AtEnd() bool {
 
 // ScrollToEnd scrolls the list to its end, which a list with FollowEnd
 // follows again.
-func (l *ListElement[T, K]) ScrollToEnd() {
+func (l *ListElement[T, K]) ScrollToEnd(a ...Animation) {
 	if !l.Valid() || l.v.n == 0 {
 		return
 	}
 	v := l.v
-	v.following, v.lagFrom = true, 0
-	v.show(v.n-1, style.End)
+	v.following, v.lagFrom, v.endGlide = true, 0, nil
+	if len(a) == 0 {
+		v.e.stopWheel(v.id)
+		v.e.stopScroll(v.id)
+		v.show(v.n-1, style.End)
+	} else {
+		v.glideTo(v.n-1, style.End, a)
+		if m := v.e.ext[v.id].motion; m != nil {
+			v.endGlide = m.tracks[propScroll]
+		}
+	}
 }
 
 // Header says which items head sections: the header of the section at the

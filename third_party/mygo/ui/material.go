@@ -13,6 +13,8 @@ import (
 type Preferences struct {
 	// ReduceMotion asks for less motion: transitions jump to their ends.
 	ReduceMotion bool
+	// NoSmoothScrolling disables scroll animations independently of system motion preferences.
+	NoSmoothScrolling bool
 	// ReduceTransparency asks for opaque surfaces in place of
 	// translucent ones, as glass.
 	ReduceTransparency bool
@@ -83,12 +85,15 @@ func (e *engine) preferences() Preferences {
 	return pr
 }
 
+func (e *engine) smoothEnabled() bool { return !e.reduceMotion && !e.prefs.NoSmoothScrolling }
+
 // setPreferences follows the desktop's settings: what they change of the
 // window's looks paints again.
 func (e *engine) setPreferences(pr Preferences) {
 	if pr == e.preferences() {
 		return
 	}
+	wasSmooth := e.smoothEnabled()
 	motion := e.reduceMotion != pr.ReduceMotion
 	e.reduceMotion = pr.ReduceMotion
 	pr.ReduceMotion = false
@@ -96,6 +101,9 @@ func (e *engine) setPreferences(pr Preferences) {
 		e.prefs = pr
 		e.markAll(dirtyPaint)
 		e.systemTheme()
+	}
+	if wasSmooth && !e.smoothEnabled() {
+		e.finishScrollAnimations()
 	}
 	if motion && e.reduceChanged != nil {
 		e.reduceChanged()

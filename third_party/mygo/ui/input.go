@@ -1505,6 +1505,16 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 				// One that snaps, to the next place it rests at.
 				return true, false
 			}
+			if !precise && e.smoothEnabled() && !e.instant && x.snap == nil && dx == 0 && dy != 0 {
+				if v, ok := x.virt.(interface{ wheelStart(float32) bool }); ok {
+					if v.wheelStart(dy) {
+						e.wheelScroll(id, 0, dy)
+						return true, false
+					}
+					e.stopWheel(id)
+					continue
+				}
+			}
 			off, _, _ := x.virt.bar()
 			took := false
 			fn := x.onScroll
@@ -1537,12 +1547,13 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 				// To the next place it rests at.
 				return true, dx != 0
 			}
-			if !precise && !e.reduceMotion {
+			if !precise && e.smoothEnabled() && !e.instant {
 				// A wheel's notches glide, as browsers scroll them; a
 				// touchpad's small moves already follow the fingers.
 				e.wheelScroll(id, dx, dy)
 				return true, dx != 0
 			}
+			e.stopWheel(id)
 			ox := x.scrollX
 			e.scrollBy(id, dx, dy)
 			if e.snap != nil {

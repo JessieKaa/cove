@@ -173,6 +173,7 @@ type virtual[T any, K comparable] struct {
 	follow, following, userMoved bool
 	gliding, atEndDue            bool
 	glide                        *Animation
+	endGlide                     *track
 	lagFrom                      float64
 	glideAt                      time.Time
 	glideFor                     time.Duration
@@ -433,6 +434,7 @@ func (v *virtual[T, K]) scrollBy(dy float64) bool {
 // scroll is the container's wheel: it scrolls, and reports whether it
 // could, so that what is around it scrolls at its ends.
 func (v *virtual[T, K]) scroll(dx, dy float32) bool {
+	v.e.stopWheel(v.id)
 	// The wheel, a finger or the keys take over from a ScrollTo on its
 	// way, which scrolls it in frames through scrollFor.
 	v.e.stopScroll(v.id)
@@ -452,6 +454,18 @@ func (v *virtual[T, K]) scroll(dx, dy float32) bool {
 	}
 	return false
 }
+
+// wheelStart claims a vertical notch only if this list can scroll it.
+func (v *virtual[T, K]) wheelStart(dy float32) bool {
+	if v.n == 0 || dy == 0 || dy < 0 && v.anchor == 0 && v.off <= 0 || dy > 0 && v.atEnd && !(v.following && v.lagFrom > 0) {
+		return false
+	}
+	v.userMoved = true
+	v.noteUser()
+	return true
+}
+
+func (v *virtual[T, K]) wheelStep(dy float32) bool { return v.scrollBy(float64(dy)) }
 
 // scrollFor scrolls the rows dy down for a ScrollTo on its way, which is not
 // the user's scrolling.
@@ -473,7 +487,9 @@ func (v *virtual[T, K]) reveal(y, h float32) {
 // put it as the glide ends.
 func (v *virtual[T, K]) glideTo(i int, align style.Alignment, a []Animation) {
 	e := v.e
-	if len(a) == 0 || e.reduceMotion || e.instant || !v.laid || i < 0 || i >= v.n {
+	if len(a) == 0 || !e.smoothEnabled() || e.instant || !v.laid || i < 0 || i >= v.n {
+		e.stopWheel(v.id)
+		e.stopScroll(v.id)
 		v.show(i, align)
 		return
 	}
@@ -502,6 +518,12 @@ func (v *virtual[T, K]) glideTo(i int, align style.Alignment, a []Animation) {
 	if m := e.ext[v.id].motion; m != nil && m.tracks[propScroll] != nil {
 		v.land, v.landRow, v.landAlign = m.tracks[propScroll], i, align
 	}
+}
+
+// endGliding keeps FollowEnd from overriding an explicit animated jump.
+func (v *virtual[T, K]) endGliding() bool {
+	m := v.e.ext[v.id].motion
+	return v.endGlide != nil && m != nil && m.tracks[propScroll] == v.endGlide
 }
 
 // landed shows the row a glide went to once it ends there, not when
@@ -1114,7 +1136,7 @@ func (v *virtual[T, K]) layout(full bool) {
 	}
 	v.content = v.total()
 	v.laid = true
-	if v.follow && (v.userMoved || v.lagFrom == 0) {
+	if v.follow && !v.endGliding() && (v.userMoved || v.lagFrom == 0) {
 		// Scrolled away from the end, it stops following it; back to it,
 		// it follows again.
 		v.following = v.atEnd
@@ -1170,6 +1192,9 @@ func (v *virtual[T, K]) layout(full bool) {
 // What changed is what is below the row last at the end, whose height
 // it measures: rows that came and rows that grew or shrank.
 func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
+	if v.endGliding() {
+		return 0
+	}
 	if !v.following || v.userMoved || v.want >= 0 || v.n == 0 {
 		v.ends.seen = false
 		return 0
@@ -1185,7 +1210,7 @@ func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
 	} else {
 		v.lagFrom, v.glideAt, v.glideFor = v.lagWas, v.glideAtWas, v.glideForWas
 	}
-	if e.reduceMotion {
+	if !e.smoothEnabled() {
 		v.lagFrom, v.ends.seen = 0, false
 		return 0
 	}

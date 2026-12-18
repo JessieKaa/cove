@@ -25,6 +25,17 @@ type wheelGlide struct {
 // wheelScroll scrolls container id by a notch of dx, dy smoothly, on top
 // of what notches on their way there have left to go.
 func (e *engine) wheelScroll(id nodeID, dx, dy float32) {
+	if !e.smoothEnabled() {
+		e.stopWheel(id)
+		e.stopScroll(id)
+		x := e.x(id)
+		if v, ok := x.virt.(interface{ wheelStep(float32) bool }); ok && virtualList(x) != nil {
+			v.wheelStep(dy)
+		} else {
+			e.scrollBy(id, dx, dy)
+		}
+		return
+	}
 	// It takes over from a scroll on its way (ScrollTo, ScrollIntoView),
 	// as the content scrolled by the wheel at once does (scrollBy).
 	e.stopScroll(id)
@@ -35,9 +46,9 @@ func (e *engine) wheelScroll(id nodeID, dx, dy float32) {
 			continue
 		}
 		// What is left of it, and the notch; reversed, it turns at once.
-		x := e.x(id)
-		g.shifted(x.scrollX, x.scrollY)
-		lx, ly := g.toX-x.scrollX, g.toY-x.scrollY
+		x, y := e.scrollOffset(e.x(id))
+		g.shifted(x, y)
+		lx, ly := g.toX-x, g.toY-y
 		if lx*dx < 0 {
 			lx = 0
 		}
@@ -55,9 +66,9 @@ func (e *engine) wheelScroll(id nodeID, dx, dy float32) {
 // newWheelGlide starts a glide of container id by dx, dy from where it
 // is scrolled.
 func (e *engine) newWheelGlide(id nodeID, now time.Time, dx, dy float32) wheelGlide {
-	x := e.x(id)
+	x, y := e.scrollOffset(e.x(id))
 	return wheelGlide{id: id, gen: e.n(id).gen, start: now, dx: dx, dy: dy,
-		toX: x.scrollX + dx, toY: x.scrollY + dy, lastX: x.scrollX, lastY: x.scrollY}
+		toX: x + dx, toY: y + dy, lastX: x, lastY: y}
 }
 
 // shifted moves where the glide goes by what moved the content since
@@ -82,7 +93,7 @@ func (e *engine) glideWheels(now time.Time) {
 			f = 1 - (1-f)*(1-f)*(1-f)
 		}
 		sx := e.x(g.id)
-		x0, y0 := sx.scrollX, sx.scrollY
+		x0, y0 := e.scrollOffset(sx)
 		g.shifted(x0, y0)
 		// Where the ease puts it, which at its end is toX, toY.
 		x, y := g.toX, g.toY
@@ -90,9 +101,14 @@ func (e *engine) glideWheels(now time.Time) {
 			x, y = g.toX-g.dx*(1-f), g.toY-g.dy*(1-f)
 		}
 		ddx, ddy := x-x0, y-y0
-		e.scrollBy(g.id, ddx, ddy)
-		g.lastX, g.lastY = sx.scrollX, sx.scrollY
-		moved := sx.scrollX != x0 || sx.scrollY != y0
+		moved := false
+		if v, ok := sx.virt.(interface{ wheelStep(float32) bool }); ok && virtualList(sx) != nil {
+			moved = v.wheelStep(ddy)
+		} else {
+			e.scrollBy(g.id, ddx, ddy)
+		}
+		g.lastX, g.lastY = e.scrollOffset(sx)
+		moved = moved || g.lastX != x0 || g.lastY != y0
 		// It stops there, or at the end of the content.
 		if f < 1 && (moved || ddx == 0 && ddy == 0) {
 			kept = append(kept, g)
