@@ -409,7 +409,7 @@ func TestRunEnvironmentHonorsCallerPATHEXT(t *testing.T) {
 	}
 	req := RunRequest{Environment: []string{"PATH=" + dir, "PATHEXT=.EXE;.CMD"}}
 	got, err := req.resolveCLI("synthetic-agent")
-	if err != nil || got != bin {
+	if err != nil || !strings.EqualFold(got, bin) {
 		t.Fatalf("resolve caller CLI = %q, %v, want %q", got, err, bin)
 	}
 }

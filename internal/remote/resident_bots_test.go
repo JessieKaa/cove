@@ -346,6 +346,11 @@ func TestResidentDesktopCrossProcessBotApprovals(t *testing.T) {
 		},
 	})
 
+	// Attach flushes the 101 upgrade before installing its public handler, so
+	// wait for the transition lock to settle before probing the public API.
+	host.transition.Lock()
+	host.transition.Unlock()
+
 	// Public API must not expose the internal yamux approval bridge endpoint.
 	privReq := httptest.NewRequestWithContext(ctx, http.MethodPost, "/internal/bots/resolve-approval", bytes.NewBufferString(`{"item_id":"x","allow":true}`))
 	privReq.Header.Set("Authorization", "Bearer "+token)
