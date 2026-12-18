@@ -4,6 +4,18 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.43.2-fork (2026-12-19)
+
+Changes since `v0.43.1-fork`.
+
+- ci: gate macOS jobs behind explicit opt-in
+- ci: drop macOS jobs from the fork workflows
+- test(ui): keep slash-separated preview display paths
+- test: canonicalize temp paths and platform expectations for CI
+- fix(git,updater): support Windows and macOS path semantics
+- test(agent,remote): fix Windows PATHEXT expectation and attach race
+- style(mygo): gofmt vendored third_party sources
+
 ## v0.43.1-fork (2026-12-18)
 
 Changes since `v0.43.0-fork`.
