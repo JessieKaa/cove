@@ -710,6 +710,7 @@ func (e *engine) barPress(p Point) bool {
 	if vertical {
 		tStart, tLen, track = thumb.Y, thumb.H, g.vTrack.H
 	}
+	e.stopWheel(id)
 	switch {
 	case along >= tStart && along < tStart+tLen:
 		e.barDrag = barDrag{id: id, horizontal: !vertical, start: along, from: off,

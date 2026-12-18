@@ -115,6 +115,11 @@ func (v *Content) AttachContent(conn *surface.Conn) {
 	e.accessPace, e.accessLater = accessPace, h.later
 	h.e = e
 	conn.Event = h.event
+	conn.SetSmoothScrolling = func(on bool) {
+		pr := e.preferences()
+		pr.NoSmoothScrolling = !on
+		e.setPreferences(pr)
+	}
 	conn.ThemeChanged = func() {
 		h.uiFont()
 		h.preferences()
@@ -315,7 +320,9 @@ func (h *windowHost) locale() string {
 func (h *windowHost) preferences() {
 	if h.conn.Preferences != nil {
 		pr := h.conn.Preferences()
-		h.e.setPreferences(platformPreferences(pr))
+		prefs := platformPreferences(pr)
+		prefs.NoSmoothScrolling = h.e.preferences().NoSmoothScrolling
+		h.e.setPreferences(prefs)
 	}
 }
 
