@@ -336,7 +336,7 @@ func DefaultPreferences() Preferences {
 		FontSize:       DefaultFontSize,
 		WorktreeRoot:   "~/.worktrees",
 		BaseBranch:     "main",
-		RunSetupScript: true,
+		RunSetupScript: false,
 		TmuxPersist:    false,
 		NotifyApproval: true,
 		NotifyComplete: true,
@@ -378,6 +378,7 @@ func Load(path string) (Preferences, error) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return def, err
 	}
+	p.RunSetupScript = false // Legacy automatic setup is never enabled.
 	if len(p.EnabledAgents) == 0 {
 		p.EnabledAgents = def.EnabledAgents
 	}
@@ -576,6 +577,7 @@ func SaveIndex(path string, p Preferences) error {
 // thread files are pruned, and `preferences.json` stores only lightweight
 // settings and thread metadata.
 func Save(path string, p Preferences) error {
+	p.RunSetupScript = false
 	if path == "" {
 		return nil
 	}

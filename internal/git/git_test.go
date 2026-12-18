@@ -45,7 +45,7 @@ func initSyntheticRepo(t *testing.T) string {
 func TestRemoveWorktreeProtectsLocalWork(t *testing.T) {
 	ctx := context.Background()
 	root := initSyntheticRepo(t)
-	branch, path, _, err := CreateWorktree(ctx, root, filepath.Join(t.TempDir(), "task"), "task/synthetic", "main", false)
+	branch, path, _, err := CreateWorktree(ctx, root, filepath.Join(t.TempDir(), "task"), "task/synthetic", "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestRemoveWorktreeProtectsIgnoredFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".git", "info", "exclude"), []byte(".env\nlocal.txt\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, path, _, err := CreateWorktree(ctx, root, filepath.Join(t.TempDir(), "task"), "task/ignored", "main", true)
+	_, path, _, err := CreateWorktree(ctx, root, filepath.Join(t.TempDir(), "task"), "task/ignored", "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestWorktreeLifecycleAndDiffs(t *testing.T) {
 	}
 
 	wtDir := filepath.Join(t.TempDir(), "wt-rate-limit")
-	branch, actualWt, logs, err := CreateWorktree(ctx, info.Root, wtDir, "task/rate-limit", info.BaseBranch, true)
+	branch, actualWt, logs, err := CreateWorktree(ctx, info.Root, wtDir, "task/rate-limit", info.BaseBranch)
 	if err != nil {
 		t.Fatalf("CreateWorktree failed: %v (logs: %v)", err, logs)
 	}
@@ -180,7 +180,7 @@ func TestWorktreeLifecycleAndDiffs(t *testing.T) {
 
 	// Creating a second worktree with the exact same branch & target path must
 	// automatically pick a non-colliding suffix for both branch and directory.
-	branch2, actualWt2, _, err := CreateWorktree(ctx, info.Root, wtDir, "task/rate-limit", info.BaseBranch, false)
+	branch2, actualWt2, _, err := CreateWorktree(ctx, info.Root, wtDir, "task/rate-limit", info.BaseBranch)
 	if err != nil {
 		t.Fatalf("second CreateWorktree collision fallback failed: %v", err)
 	}
@@ -200,9 +200,9 @@ func TestWorktreeLifecycleAndDiffs(t *testing.T) {
 		t.Fatalf("expected 1 linked worktree on task/rate-limit, got %+v", wts)
 	}
 
-	// Verify .env was symlinked into the worktree.
-	if fi, err := os.Lstat(filepath.Join(wtDir, ".env")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("expected .env symlink in worktree, err=%v", err)
+	// Environment files are not linked automatically.
+	if _, err := os.Lstat(filepath.Join(wtDir, ".env")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected .env in worktree: %v", err)
 	}
 
 	// Modify one file, add one new untracked file, delete one file.
@@ -238,7 +238,7 @@ func TestWorktreeLifecycleAndDiffs(t *testing.T) {
 	if _, err := runGit(ctx, wtDir, "restore", "--", "hello.go", "remove_me.txt"); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"added.go", ".env"} {
+	for _, name := range []string{"added.go"} {
 		if err := os.Remove(filepath.Join(wtDir, name)); err != nil {
 			t.Fatal(err)
 		}
@@ -261,7 +261,7 @@ func TestCreateWorktreeOnEmptyUnbornRepo(t *testing.T) {
 	}
 
 	wtDir := filepath.Join(t.TempDir(), "orphan-task")
-	branch, actualWt, logs, err := CreateWorktree(ctx, emptyRepo, wtDir, "task/new-task", "main", false)
+	branch, actualWt, logs, err := CreateWorktree(ctx, emptyRepo, wtDir, "task/new-task", "main")
 	if err != nil {
 		t.Fatalf("CreateWorktree on unborn repo failed: %v (logs: %v)", err, logs)
 	}
@@ -280,7 +280,7 @@ func TestCreateWorktreeOnEmptyUnbornRepo(t *testing.T) {
 	}
 }
 
-func TestCreateWorktreeRunsSetupScript(t *testing.T) {
+func TestCreateWorktreeDoesNotRunSetupScript(t *testing.T) {
 	ctx := t.Context()
 	repo := initSyntheticRepo(t)
 	if _, err := runGit(ctx, repo, "config", "core.autocrlf", "false"); err != nil {
@@ -301,13 +301,12 @@ func TestCreateWorktreeRunsSetupScript(t *testing.T) {
 	}
 
 	worktree := filepath.Join(t.TempDir(), "worktree with spaces")
-	_, actual, logs, err := CreateWorktree(ctx, repo, worktree, "task/setup", "main", true)
+	_, actual, logs, err := CreateWorktree(ctx, repo, worktree, "task/setup", "main")
 	if err != nil {
 		t.Fatal(err)
 	}
-	output, err := os.ReadFile(filepath.Join(actual, "marker.txt"))
-	if err != nil || strings.TrimSpace(string(output)) != "setup-complete" {
-		t.Fatalf("setup output = %q, err = %v, worktree logs = %v", output, err, logs)
+	if _, err := os.Stat(filepath.Join(actual, "marker.txt")); !os.IsNotExist(err) {
+		t.Fatalf("setup unexpectedly ran: err = %v, logs = %v", err, logs)
 	}
 }
 
@@ -321,7 +320,7 @@ func TestCreateWorktreeRejectsRelativePath(t *testing.T) {
 	}
 
 	// Passing a branch name like "main" as worktreePath (e.g. swapped args) must fail cleanly.
-	if _, _, _, err := CreateWorktree(ctx, repo, "main", "feat/demo", "main", false); err == nil {
+	if _, _, _, err := CreateWorktree(ctx, repo, "main", "feat/demo", "main"); err == nil {
 		t.Fatalf("expected CreateWorktree to reject relative worktreePath")
 	}
 }
@@ -361,7 +360,7 @@ func TestStatusAndDiffsIgnoresCommittedBranchHistoryFromOtherBase(t *testing.T) 
 
 	// Create a worktree forked from v2, then query StatusAndDiffs with repo default baseBranch="main".
 	wtDir := filepath.Join(t.TempDir(), "swift-harbor")
-	_, actualWt, _, err := CreateWorktree(ctx, repo, wtDir, "feat/swift-harbor", "v2", false)
+	_, actualWt, _, err := CreateWorktree(ctx, repo, wtDir, "feat/swift-harbor", "v2")
 	if err != nil {
 		t.Fatalf("CreateWorktree from v2: %v", err)
 	}

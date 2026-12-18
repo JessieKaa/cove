@@ -293,3 +293,28 @@ func TestSavedRepoNonGitAndSubReposRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected multi-repo folder: %+v", got.Repos[1])
 	}
 }
+
+func TestLegacyAutomaticSetupDisabled(t *testing.T) {
+	if DefaultPreferences().RunSetupScript {
+		t.Fatal("setup enabled by default")
+	}
+	path := filepath.Join(t.TempDir(), "preferences.json")
+	if err := os.WriteFile(path, []byte(`{"run_setup_script":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Load(path)
+	if err != nil || p.RunSetupScript {
+		t.Fatalf("migration: %+v %v", p, err)
+	}
+	p.RunSetupScript = true
+	if err := Save(path, p); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `"run_setup_script": true`) {
+		t.Fatal("saved automatic setup")
+	}
+}

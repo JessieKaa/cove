@@ -882,9 +882,8 @@ func (a *App) createStandaloneWorktreeAsync(repo Repo, th *Thread, openInTUI boo
 	wtPath := th.WorktreePath
 	branch := th.Branch
 	baseBranch := th.BaseBranch
-	runSetup := a.RunSetupScript
 	go func() {
-		finalBranch, finalWt, logs, err := git.CreateWorktree(context.Background(), repo.Path, wtPath, branch, baseBranch, runSetup)
+		finalBranch, finalWt, logs, err := git.CreateWorktree(context.Background(), repo.Path, wtPath, branch, baseBranch)
 		a.runOnUI(func() {
 			th.WorktreeCreating = false
 			th.TerminalLogs = append(th.TerminalLogs, logs...)
@@ -926,7 +925,6 @@ func (a *App) startRealWorktreeAndAgent(repo Repo, th *Thread, msg *Message, pro
 
 func (a *App) startRealWorktreeAndAgentWithImages(repo Repo, th *Thread, msg *Message, prompt string, images []string) {
 	a.publishRemoteEvent("thread.created", map[string]string{"thread_id": th.ID})
-	runSetup := a.RunSetupScript
 	go func() {
 		finalBranch, finalWt, logs, err := git.CreateWorktree(
 			context.Background(),
@@ -934,7 +932,6 @@ func (a *App) startRealWorktreeAndAgentWithImages(repo Repo, th *Thread, msg *Me
 			th.WorktreePath,
 			th.Branch,
 			th.BaseBranch,
-			runSetup,
 		)
 		a.runOnUI(func() {
 			th.TerminalLogs = append(th.TerminalLogs, logs...)

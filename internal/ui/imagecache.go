@@ -3,6 +3,7 @@ package coveui
 import (
 	"bytes"
 	"crypto/sha256"
+	"fmt"
 	"image"
 	"os"
 	"strings"
@@ -210,6 +211,11 @@ func (a *App) loadLightboxImage(target string, remote bool) *cachedImage {
 
 // A nil cache confines the original to the currently open lightbox.
 func (a *App) loadImage(target string, cache *imageCache, remote, inSidebar bool) *cachedImage {
+	// Message previews and lightboxes must never fetch or decode remote content.
+	// Sidebar avatars are application-owned and use a separate trust context.
+	if remote && !inSidebar {
+		return &cachedImage{done: true, imageResult: imageResult{err: fmt.Errorf("remote images disabled")}}
+	}
 	var entry *cachedImage
 	var key string
 	maxSide := imagePreviewSide

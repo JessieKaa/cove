@@ -177,7 +177,7 @@ func TestDesktopWorktreeDeleteAnyway(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(root, ".git", "info", "exclude"), []byte("draft.txt\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			branch, path, _, err := git.CreateWorktree(context.Background(), root, filepath.Join(t.TempDir(), "task"), "task/synthetic", "main", false)
+			branch, path, _, err := git.CreateWorktree(context.Background(), root, filepath.Join(t.TempDir(), "task"), "task/synthetic", "main")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -230,7 +230,7 @@ func TestDesktopWorktreeRemovalRetainsSessionsOnRefusal(t *testing.T) {
 	root := t.TempDir()
 	runSyntheticGit(t, root, "init", "-b", "main")
 	runSyntheticGit(t, root, "commit", "--allow-empty", "-m", "initial")
-	branch, path, _, err := git.CreateWorktree(ctx, root, filepath.Join(t.TempDir(), "task"), "task/synthetic", "main", false)
+	branch, path, _, err := git.CreateWorktree(ctx, root, filepath.Join(t.TempDir(), "task"), "task/synthetic", "main")
 	if err != nil {
 		t.Fatal(err)
 	}

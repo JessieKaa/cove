@@ -1566,7 +1566,6 @@ func (d *desktopRemoteAdapter) CreateThread(ctx context.Context, in core.CreateT
 			var (
 				slug      string
 				desiredWT string
-				runSetup  bool
 			)
 			// Read UI-owned App state (Threads, seq, WorktreeRoot, RunSetupScript)
 			// on the UI thread to avoid racing with concurrent desktop mutations.
@@ -1576,12 +1575,11 @@ func (d *desktopRemoteAdapter) CreateThread(ctx context.Context, in core.CreateT
 					slug = fmt.Sprintf("mobile-%d", time.Now().Unix()%10000)
 				}
 				desiredWT = d.app.computeWorktreePath(*targetRepo, slug)
-				runSetup = d.app.RunSetupScript
 			}); err != nil {
 				return core.Thread{}, err
 			}
 			desiredBranch := "feat/" + slug
-			realBranch, realWT, _, err := git.CreateWorktree(ctx, targetRepo.Path, desiredWT, desiredBranch, baseBranch, runSetup)
+			realBranch, realWT, _, err := git.CreateWorktree(ctx, targetRepo.Path, desiredWT, desiredBranch, baseBranch)
 			if err != nil {
 				return core.Thread{}, err
 			}

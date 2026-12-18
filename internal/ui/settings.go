@@ -1816,12 +1816,7 @@ func (a *App) renderSettingsWorktrees(pal components.Palette, q string) bool {
 			})
 		}
 		if sSetup {
-			components.SettingRow(pal, setupT, setupD, func() {
-				components.Switch(pal, "sw-setup", a.sig.runSetupScript, setupT, func(next bool) {
-					a.RunSetupScript = next
-					a.savePreferences()
-				})
-			})
+			components.SettingRow(pal, setupT, setupD, func() {})
 		}
 	})
 	return true

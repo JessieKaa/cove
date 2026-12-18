@@ -7,12 +7,15 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -149,11 +152,8 @@ func TestLoadMarkdownImageSupportsFileURLRelativeAndDataURI(t *testing.T) {
 	pngBytes := writeSyntheticPNGBytes(t, 32, 24)
 	dataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
 	dataSrc, err := app.loadMarkdownImage(dataURI)
-	if err != nil || dataSrc == nil {
-		t.Fatalf("loadMarkdownImage(data URI) failed: src=%v err=%v", dataSrc, err)
-	}
-	if w, h := ui.ImageSize(dataSrc); w != 32 || h != 24 {
-		t.Fatalf("data URI image size = %.0fx%.0f, want 32x24", w, h)
+	if err == nil || dataSrc != nil {
+		t.Fatalf("data URI unexpectedly decoded: src=%v err=%v", dataSrc, err)
 	}
 }
 
@@ -548,9 +548,12 @@ func TestLinkedGalleryImageReloadsWhenOverwrittenOnDisk(t *testing.T) {
 	}
 }
 
-func TestInlineDataImageAndLightboxZoomControls(t *testing.T) {
+func TestLocalImageAndLightboxZoomControls(t *testing.T) {
 	pngBytes := writeSyntheticPNGBytes(t, 400, 240)
-	dataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
+	dataURI := filepath.Join(t.TempDir(), "local.png")
+	if err := os.WriteFile(dataURI, pngBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
 
 	app, tester := newHeadlessApp(false, "zh-Hans")
 	th := app.activeThread()
@@ -904,7 +907,7 @@ func TestImagePreviewPreservesNaturalSizeAndFullLightbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	dataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngData)
-	for _, target := range []string{path, dataURI} {
+	for _, target := range []string{path} {
 		app, tester := newHeadlessApp(false, "en")
 		app.activeThread().Messages = []*Message{{ID: "image", Text: "![Wide](" + target + ")"}}
 		app.Sync()
@@ -988,24 +991,37 @@ func TestRemoteImageCacheBoundsFailedLoads(t *testing.T) {
 	}
 }
 
-func TestRemoteImageLightboxReusesUnscaledPreview(t *testing.T) {
-	app := NewApp()
-	app.DisableLiveTerminal()
-	target := "data:image/png;base64," + base64.StdEncoding.EncodeToString(writeSyntheticPNGBytes(t, 120, 80))
-	preview := app.loadCachedRemoteImage(target)
-	app.openImageLightboxWithList(nil, target)
-	if full := app.loadLightboxImage(target, true); full.src == nil || full.src != preview.src {
-		t.Fatal("opening an unscaled remote preview should not fetch and decode it again")
+func TestMarkdownRemoteImagesNeverFetch(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1) }))
+	defer server.Close()
+	app, tester := newHeadlessApp(false, "en")
+	app.remoteImageClient = server.Client()
+	app.activeThread().Messages = []*Message{{ID: "images", Text: "![remote](" + server.URL + "/image.png)\n\n![embedded](data:image/png;base64,AAAA)"}}
+	for range 5 {
+		app.Sync()
+		tester.Frame()
+	}
+	if n := requests.Load(); n != 0 {
+		t.Fatalf("render made %d requests", n)
+	}
+	if _, err := app.loadMarkdownImageAt(server.URL+"/image.png", ""); err == nil {
+		t.Fatal("remote image accepted")
+	}
+	if _, err := app.loadMarkdownImageAt("data:image/png;base64,AAAA", ""); err == nil {
+		t.Fatal("data image accepted")
 	}
 }
 
-func TestRemoteImageCacheKeepsLargeVector(t *testing.T) {
+func TestRemoteImageCacheDoesNotDecode(t *testing.T) {
 	app := NewApp()
 	app.DisableLiveTerminal()
-	target := "data:image/svg+xml," + url.QueryEscape(`<svg width="6000" height="5000" xmlns="http://www.w3.org/2000/svg"><path d="M0 0L8 8"/></svg>`)
-	preview := app.loadCachedRemoteImage(target)
-	if preview.src == nil || app.loadCachedRemoteImage(target) != preview {
-		t.Fatal("vector dimensions should not cause a decode on every frame")
+	target := "data:image/png;base64," + base64.StdEncoding.EncodeToString(writeSyntheticPNGBytes(t, 120, 80))
+	if got := app.loadCachedRemoteImage(target); got.src != nil {
+		t.Fatal("decoded remote image")
+	}
+	if got := app.loadLightboxImage(target, true); got.src != nil {
+		t.Fatal("decoded lightbox image")
 	}
 }
 
