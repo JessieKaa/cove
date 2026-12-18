@@ -61,7 +61,7 @@ type node struct {
 	// content in layout pass ipass, 0 for none (contentWidths).
 	imax, imin float32
 	ipass      uint32
-	laid bool
+	laid       bool
 	// deferred says layout gave the node its box (w×h) while it lay
 	// outside an enclosing scroll view's clip, deferring arrangement of
 	// its children until it enters view or is queried (realize).
