@@ -1011,14 +1011,8 @@ func TestMarkdownRemoteImagesNeverFetch(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if opened != "" || !app.linkConfirmOpen.Get() {
-		t.Fatal("image link bypassed confirmation")
-	}
-	if err := tester.Click("Open"); err != nil {
-		t.Fatal(err)
-	}
-	if opened != server.URL+"/image.png" {
-		t.Fatalf("opened %q", opened)
+	if opened != server.URL+"/image.png" || app.linkConfirmOpen.Get() {
+		t.Fatalf("image link should open only after explicit click through URL policy, got opened=%q", opened)
 	}
 	if n := requests.Load(); n != 0 {
 		t.Fatalf("click made %d requests", n)

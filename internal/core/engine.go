@@ -849,13 +849,16 @@ func (e *Engine) startTurnLocked(ctx context.Context, th *Thread, userMsg Messag
 		ThreadID:     th.ID,
 	}
 	if e.hookServer != nil {
-		req.HookURL = e.hookServer.ThreadURL(th.ID)
+		if ep, err := e.hookServer.Issue(th.ID, "core:"+th.ID, 2*time.Hour); err == nil {
+			req.HookURL, req.HookToken = ep.URL, ep.Token
+		}
 	}
 	// Register the turn before Start, which may block or emit events synchronously.
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	run := &activeRun{messageID: assistantID, cancel: cancel, startedAt: th.UpdatedAt}
 	if e.journal != nil {
 		req.HookURL = ""
+		req.HookToken = ""
 		run.journal = newJournalRun(req, run.startedAt)
 	}
 	e.activeRuns[threadID] = run

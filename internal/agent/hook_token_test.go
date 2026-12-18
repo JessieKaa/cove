@@ -15,7 +15,7 @@ func TestHookCloseConcurrentResolve(t *testing.T) {
 	ids := make([]string, 100)
 	for i := range ids {
 		ids[i] = string(rune(i + 1))
-		s.pending[ids[i]] = make(chan bool, 1)
+		s.pending[ids[i]] = &pendingApproval{id: ids[i], decision: make(chan bool, 1)}
 	}
 	var wg sync.WaitGroup
 	for _, id := range ids {

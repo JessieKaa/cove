@@ -2050,5 +2050,17 @@
   "bots.apps.multiMCPTarget": "{count} serveurs MCP activés",
   "bots.apps.cliSelectAtLeastOne": "Sélectionnez au moins une CLI locale à activer",
   "bots.apps.mcpPerEndpointTokensLabel": "Clé API / jeton par serveur (optionnel, laisser vide pour réutiliser le jeton commun)",
-  "bots.apps.mcpPresetTokenPlaceholder": "Clé / jeton dédié (ou Header: value)"
+  "bots.apps.mcpPresetTokenPlaceholder": "Clé / jeton dédié (ou Header: value)",
+  "settings.worktrees.runSetup": "Exécuter le script setup",
+  "settings.worktrees.runSetupDesc": "Inspecte le script setup du worktree actif et ne l’exécute qu’après confirmation.",
+  "setup.confirmTitle": "Exécuter le script setup ?",
+  "setup.confirmBody": "Le script sera exécuté avec vos permissions utilisateur dans le worktree :",
+  "setup.run": "Exécuter",
+  "setup.cancel": "Annuler",
+  "setup.noScript": "Aucun script setup trouvé dans le worktree actif.",
+  "setup.completed": "Script setup terminé.",
+  "settings.general.persistHistory": "Enregistrer l’historique des discussions",
+  "settings.general.persistHistoryDesc": "Conserve localement les conversations et l’historique des outils avec masquage des secrets.",
+  "settings.general.clearHistory": "Effacer l’historique enregistré",
+  "toast.historyCleared": "Historique de discussion enregistré effacé."
 }

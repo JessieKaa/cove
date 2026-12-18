@@ -1,6 +1,7 @@
 package coveui
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -328,12 +329,19 @@ func TestDesktopNotificationApprovalLocalizedAndRespectsSettings(t *testing.T) {
 		t.Fatalf("unexpected approval Body: %q", n.Body)
 	}
 
-	// Hook PreToolUse uses the same localized structure.
+	// Hook PreToolUse uses the same localized structure when it carries
+	// authoritative tool input and matching digest.
+	hookInput := json.RawMessage(`{"command":"rm -rf ./dist"}`)
+	hookDigest, _ := agent.ApprovalInputDigest(hookInput)
 	a.handleHookEvent(agent.HookEvent{
-		ThreadID:  th.ID,
-		EventName: "PreToolUse",
-		ToolName:  "Bash",
-		Command:   "rm -rf ./dist",
+		ThreadID:    th.ID,
+		EventName:   "PreToolUse",
+		ApprovalID:  "hook-ap-notify",
+		Blocking:    true,
+		ToolName:    "Bash",
+		Command:     "rm -rf ./dist",
+		ToolInput:   hookInput,
+		InputDigest: hookDigest,
 	})
 	if len(*got) != 2 {
 		t.Fatalf("expected 2 approval notifications, got %d", len(*got))

@@ -1181,10 +1181,14 @@ func TestDesktopRemoteBotApprovalBridge(t *testing.T) {
 
 	// Direction 1: Remote -> Desktop via desktopRemoteAdapter.ResolveBotApproval.
 	desktopAllow := make(chan bool, 1)
+	bridgeInput := json.RawMessage(`{"command":"synthetic check"}`)
+	bridgeDigest, _ := agent.ApprovalInputDigest(bridgeInput)
 	a.handleBotStreamApproval("bot::"+b.ID+"::"+b.Chats[0].ID, agent.Event{
 		Kind:             agent.EventApproval,
 		ApprovalID:       "ap-ui-1",
 		ApprovalHeadline: "Run synthetic check",
+		ToolInput:        bridgeInput,
+		InputDigest:      bridgeDigest,
 	}, func(allow bool) {
 		desktopAllow <- allow
 	})

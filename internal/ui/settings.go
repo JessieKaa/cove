@@ -1784,11 +1784,14 @@ func (a *App) renderSettingsWorktrees(pal components.Palette, q string) bool {
 	rootT, rootD := a.t("settings.worktrees.root"), a.t("settings.worktrees.rootDesc")
 	baseT, baseD := a.t("settings.worktrees.baseBranch"), a.t("settings.worktrees.baseBranchDesc")
 	setupT, setupD := a.t("settings.worktrees.setupScript"), a.t("settings.worktrees.setupScriptDesc")
+	historyTitle, historyDesc := a.t("settings.general.persistHistory"), a.t("settings.general.persistHistoryDesc")
+	clearHistoryTitle := a.t("settings.general.clearHistory")
 
 	sRoot := matchesQuery(q, rootT, rootD, "worktree", "git")
 	sBase := matchesQuery(q, baseT, baseD, "branch", "main")
 	sSetup := matchesQuery(q, setupT, setupD, "setup.sh")
-	if !sRoot && !sBase && !sSetup {
+	sHistory := matchesQuery(q, historyTitle, historyDesc, clearHistoryTitle, "history", "persist", "clear", "历史", "清除")
+	if !sRoot && !sBase && !sSetup && !sHistory {
 		return false
 	}
 
@@ -1816,7 +1819,26 @@ func (a *App) renderSettingsWorktrees(pal components.Palette, q string) bool {
 			})
 		}
 		if sSetup {
-			components.SettingRow(pal, setupT, setupD, func() {})
+			components.SettingRow(pal, setupT, setupD, func() {
+				components.SecondaryButton(pal, a.t("settings.worktrees.runSetup"), nil).
+					Key("run-setup-active").OnClick(a.inspectActiveSetupScript)
+			})
+		}
+		if sHistory {
+			components.SettingRow(pal, historyTitle, historyDesc, func() {
+				components.Switch(pal, "set-persist-history", a.sig.persistHistory, historyTitle, func(on bool) {
+					a.PersistHistory = on
+					if !on {
+						a.clearSavedHistory()
+						return
+					}
+					a.savePreferences()
+					a.markSettings()
+				})
+			})
+			components.SettingRow(pal, clearHistoryTitle, "", func() {
+				components.SecondaryButton(pal, clearHistoryTitle, nil).Key("clear-saved-history").OnClick(a.clearSavedHistory)
+			})
 		}
 	})
 	return true
@@ -1832,13 +1854,13 @@ func (a *App) claudeHookSnippet() string {
     "PreToolUse": [{
       "hooks": [{
         "type": "command",
-        "command": "curl -sS -X POST \"${COVE_HOOK_URL:-` + baseURL + `/hook/default}?wait=1\" -H 'Content-Type: application/json' -d @-"
+        "command": "curl -sS -X POST \"${COVE_HOOK_URL:-` + baseURL + `/hook/default}?wait=1\" -H 'Content-Type: application/json' -H \"X-Cove-Hook-Token: $COVE_HOOK_TOKEN\" -H \"X-Cove-Tui-Token: $COVE_TUI_TOKEN\" -d @-"
       }]
     }],
     "Stop": [{
       "hooks": [{
         "type": "command",
-        "command": "curl -sS -X POST \"${COVE_HOOK_URL:-` + baseURL + `/hook/default}\" -H 'Content-Type: application/json' -d '{\"event\":\"Stop\"}'"
+        "command": "curl -sS -X POST \"${COVE_HOOK_URL:-` + baseURL + `/hook/default}\" -H 'Content-Type: application/json' -H \"X-Cove-Hook-Token: $COVE_HOOK_TOKEN\" -H \"X-Cove-Tui-Token: $COVE_TUI_TOKEN\" -d '{\"event\":\"Stop\"}'"
       }]
     }]
   }

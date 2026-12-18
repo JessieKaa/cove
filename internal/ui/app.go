@@ -29,6 +29,7 @@ import (
 	"cove/internal/remote"
 	"cove/internal/security"
 	"cove/internal/updater"
+	"cove/internal/workspace"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
@@ -92,6 +93,9 @@ type App struct {
 	linkConfirmOpen         *ui.Signal[bool]
 	linkConfirmTarget       *ui.Signal[string]
 	linkConfirmAction       func()
+	setupConfirmOpen        *ui.Signal[bool]
+	setupConfirmBody        *ui.Signal[string]
+	setupConfirmScript      *workspace.SetupScript
 	probeConnectorCLIsFunc  func(context.Context, bots.ConnectorKind) []bots.ConnectorCLIStatus
 	attachmentDir           string
 	pickFilesFunc           func() ([]string, error)
@@ -174,6 +178,7 @@ type App struct {
 	NotifyComplete     bool
 	HookPort           string
 	HideHookOutput     bool
+	PersistHistory     bool
 	BackgroundRuns     bool
 	PreventSleep       bool
 	MobileSyncEnabled  bool
@@ -313,6 +318,8 @@ func NewApp() *App {
 		hosts:             newHostPicker(),
 		linkConfirmOpen:   ui.NewSignal(false),
 		linkConfirmTarget: ui.NewSignal(""),
+		setupConfirmOpen:  ui.NewSignal(false),
+		setupConfirmBody:  ui.NewSignal(""),
 		Repos:             repos,
 		Threads:           threads,
 		ActiveThreadID:    threads[0].ID,
@@ -398,6 +405,7 @@ func NewApp() *App {
 		NotifyComplete:        true,
 		HookPort:              "54912",
 		BackgroundRuns:        true,
+		PersistHistory:        true,
 		MobileSyncEnabled:     true,
 	}
 	a.chatLayout = &paneLayout{pane: a.Panes[0]}
@@ -442,6 +450,7 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 	a.NotifyComplete = p.NotifyComplete
 	a.HookPort = p.HookPort
 	a.HideHookOutput = p.HideHookOutput
+	a.PersistHistory = p.HistoryOn()
 	a.DisableAutoUpdate = p.DisableAutoUpdate
 	a.SkippedVersion = p.SkippedVersion
 	a.BackgroundRuns = p.BackgroundRuns == nil || *p.BackgroundRuns
@@ -1383,6 +1392,7 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 	}
 	prefsPath := a.PrefsPath
 	backgroundRuns := a.BackgroundRuns
+	persistHistory := a.PersistHistory
 	mobileSyncOn := a.MobileSyncEnabled
 	indexPrefs := config.Preferences{
 		Onboarded:                   !a.ShowOnboarding,
@@ -1418,6 +1428,7 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 		NotifyComplete:              a.NotifyComplete,
 		HookPort:                    a.HookPort,
 		HideHookOutput:              a.HideHookOutput,
+		PersistHistory:              &persistHistory,
 		DisableAutoUpdate:           a.DisableAutoUpdate,
 		SkippedVersion:              a.SkippedVersion,
 		BackgroundRuns:              &backgroundRuns,
@@ -2497,6 +2508,7 @@ func (a *App) View() {
 			a.renderLangPickerPopover(activePal)
 			a.renderFontPickerPopover(activePal)
 			a.renderLinkConfirmation()
+			a.renderSetupConfirmation()
 			a.renderUpdateModal(activePal)
 			a.renderAgentLogModal(activePal)
 			a.renderHistoryImport(activePal)
@@ -2773,9 +2785,10 @@ func (a *App) toggleTerminalTrayForTab(tab *ChatTab) {
 		return
 	}
 	var termEnv []string
-	if a.HookServer != nil {
+	if hookURL, hookToken := a.issueHookEndpoint(t.ID, "tray:"+t.ID, 12*time.Hour); hookURL != "" {
 		termEnv = append(termEnv,
-			"COVE_HOOK_URL="+a.HookServer.ThreadURL(t.ID),
+			"COVE_HOOK_URL="+hookURL,
+			"COVE_HOOK_TOKEN="+hookToken,
 			"COVE_THREAD_ID="+t.ID,
 		)
 	}

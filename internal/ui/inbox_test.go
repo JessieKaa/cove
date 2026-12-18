@@ -1,6 +1,7 @@
 package coveui
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -425,7 +426,9 @@ func TestInboxThreadLastActivityUpdates(t *testing.T) {
 	}
 
 	th.lastActivity = past
-	a.handleHookEvent(agent.HookEvent{ThreadID: th.ID, EventName: "PreToolUse", ApprovalID: "hook-ap", ToolName: "Bash", Command: "echo ok"})
+	inboxHookInput := json.RawMessage(`{"command":"echo ok"}`)
+	inboxHookDigest, _ := agent.ApprovalInputDigest(inboxHookInput)
+	a.handleHookEvent(agent.HookEvent{ThreadID: th.ID, EventName: "PreToolUse", ApprovalID: "hook-ap", Blocking: true, ToolName: "Bash", Command: "echo ok", ToolInput: inboxHookInput, InputDigest: inboxHookDigest})
 	tt.Frame()
 	if !th.lastActivity.After(past) {
 		t.Fatalf("hook PreToolUse did not advance lastActivity: %v <= %v", th.lastActivity, past)

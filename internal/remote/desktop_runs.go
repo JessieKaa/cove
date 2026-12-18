@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"cove/internal/agent"
 	"cove/internal/core"
@@ -34,17 +35,16 @@ type DesktopRunRequest struct {
 }
 
 type desktopRuns struct {
-	root        string
-	runner      agent.Runner
-	mux         *http.ServeMux
-	hooks       *agent.HookServer
-	mu          sync.Mutex
-	active      map[string]*desktopRun
-	threads     map[string]string
-	hookTokens  map[string]string
-	hookThreads map[string]string
-	closed      bool
-	wg          sync.WaitGroup
+	root          string
+	runner        agent.Runner
+	mux           *http.ServeMux
+	hooks         *agent.HookServer
+	mu            sync.Mutex
+	active        map[string]*desktopRun
+	threads       map[string]string
+	hookEndpoints map[string]agent.HookEndpoint
+	closed        bool
+	wg            sync.WaitGroup
 }
 
 type desktopQuestionRequest struct {
@@ -73,13 +73,12 @@ type desktopRun struct {
 
 func newDesktopRuns(root string, runner agent.Runner) *desktopRuns {
 	s := &desktopRuns{
-		root:        root,
-		runner:      runner,
-		mux:         http.NewServeMux(),
-		active:      make(map[string]*desktopRun),
-		threads:     make(map[string]string),
-		hookTokens:  make(map[string]string),
-		hookThreads: make(map[string]string),
+		root:          root,
+		runner:        runner,
+		mux:           http.NewServeMux(),
+		active:        make(map[string]*desktopRun),
+		threads:       make(map[string]string),
+		hookEndpoints: make(map[string]agent.HookEndpoint),
 	}
 	s.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		s.mu.Lock()
@@ -178,16 +177,20 @@ func (s *desktopRuns) start(w http.ResponseWriter, r *http.Request) {
 	if req.Baseline != nil {
 		run.append(DesktopEvent{Baseline: req.Baseline})
 	}
-	req.HookURL = ""
+	req.HookURL, req.HookToken = "", ""
 	if s.hooks != nil {
-		token := s.hookTokens[req.ThreadID]
-		if token == "" {
-			// Pooled provider processes retain their hook URL across turns.
-			token = NewDesktopRunID()
-			s.hookTokens[req.ThreadID] = token
-			s.hookThreads[token] = req.ThreadID
+		ep, ok := s.hookEndpoints[req.ThreadID]
+		if !ok {
+			// Pooled provider processes retain their hook endpoint across turns.
+			var err error
+			ep, err = s.hooks.Issue(req.ThreadID, "desktop:"+req.ThreadID, 12*time.Hour)
+			if err == nil {
+				s.hookEndpoints[req.ThreadID] = ep
+			}
 		}
-		req.HookURL = s.hooks.ThreadURL(token)
+		if ep.URL != "" {
+			req.HookURL, req.HookToken = ep.URL, ep.Token
+		}
 	}
 	s.active[id] = run
 	s.threads[req.ThreadID] = id
@@ -505,7 +508,7 @@ func (s *desktopRuns) applyAction(run *desktopRun, action DesktopAction) bool {
 
 func (s *desktopRuns) hook(ev agent.HookEvent) {
 	s.mu.Lock()
-	run := s.active[s.threads[s.hookThreads[ev.ThreadID]]]
+	run := s.active[s.threads[ev.ThreadID]]
 	s.mu.Unlock()
 	if run == nil {
 		if ev.Blocking {
@@ -559,9 +562,11 @@ func (s *desktopRuns) closeThread(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	s.mu.Lock()
 	run := s.active[s.threads[id]]
-	delete(s.hookThreads, s.hookTokens[id])
-	delete(s.hookTokens, id)
+	delete(s.hookEndpoints, id)
 	s.mu.Unlock()
+	if s.hooks != nil {
+		s.hooks.Revoke("desktop:" + id)
+	}
 	if run != nil && run.legacy != nil {
 		run.legacy.CloseThread(id)
 	} else if run != nil {

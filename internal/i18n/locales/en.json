@@ -2050,5 +2050,17 @@
   "bots.apps.multiMCPTarget": "{count} MCP endpoints enabled",
   "bots.apps.cliSelectAtLeastOne": "Select at least one local CLI to enable",
   "bots.apps.mcpPerEndpointTokensLabel": "Per-endpoint API key / token (optional, leave blank to reuse shared token below)",
-  "bots.apps.mcpPresetTokenPlaceholder": "Separate key / token (or Header: value)"
+  "bots.apps.mcpPresetTokenPlaceholder": "Separate key / token (or Header: value)",
+  "settings.worktrees.runSetup": "Run setup script",
+  "settings.worktrees.runSetupDesc": "Inspect the active worktree setup script and run it only after confirmation.",
+  "setup.confirmTitle": "Run setup script?",
+  "setup.confirmBody": "The script will run with your user permissions in the worktree:",
+  "setup.run": "Run",
+  "setup.cancel": "Cancel",
+  "setup.noScript": "No setup script found in the active worktree.",
+  "setup.completed": "Setup script completed.",
+  "settings.general.persistHistory": "Save chat history",
+  "settings.general.persistHistoryDesc": "Persist conversation and tool history locally with secret redaction.",
+  "settings.general.clearHistory": "Clear saved history",
+  "toast.historyCleared": "Saved chat history cleared."
 }

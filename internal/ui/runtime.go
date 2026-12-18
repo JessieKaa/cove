@@ -1045,7 +1045,9 @@ func (a *App) launchAgentTurnWithImages(th *Thread, msg *Message, prompt string,
 		req.HandoffSnapshot = h.snapshot
 	}
 	if a.HookServer != nil {
-		req.HookURL = a.HookServer.ThreadURL(th.ID)
+		if url, token := a.issueHookEndpoint(th.ID, "ui:"+th.ID, 2*time.Hour); url != "" {
+			req.HookURL, req.HookToken = url, token
+		}
 	}
 
 	th.TerminalLogs = append(th.TerminalLogs, security.SecretText(fmt.Sprintf("$ %s %q", agent.BinaryName(req.Provider), prompt)))
@@ -2455,10 +2457,53 @@ func (a *App) handleHookEvent(ev agent.HookEvent) {
 
 		switch strings.ToLower(ev.EventName) {
 		case "pretooluse":
-			// The legacy HookEvent carries no authoritative input. Do not permit
-			// approval until WP1 supplies and binds the complete input and digest.
-			resolveDeny()
-			return
+			if !ev.Blocking || ev.ApprovalID == "" {
+				return
+			}
+			if len(ev.ToolInput) == 0 || ev.InputDigest == "" {
+				resolveDeny()
+				return
+			}
+			if digest, err := agent.ApprovalInputDigest(ev.ToolInput); err != nil || digest != ev.InputDigest {
+				resolveDeny()
+				return
+			}
+			headline := ev.Command
+			if headline == "" {
+				headline = "Tool · " + ev.ToolName
+			} else {
+				headline = "Run " + headline
+			}
+			th.Status = StatusWaiting
+			th.touchActivity()
+			th.Messages = append(th.Messages, &Message{
+				ID:   a.nextID("msg-hook"),
+				Text: i18n.T(locale, "reply.hookPushPrompt"),
+				Approvals: []*ApprovalCard{{
+					ID:             a.nextID("ap"),
+					HookApprovalID: ev.ApprovalID,
+					Risk:           "high",
+					Headline:       headline,
+					Note:           i18n.T(locale, "reply.hookPushNote"),
+					Params: []ApprovalParam{
+						{Key: "Tool", Value: ev.ToolName},
+						{Key: "Worktree", Value: th.WorktreePath},
+						{Key: "Branch", Value: th.Branch},
+						{Key: "Hook", Value: ev.EventName + " · " + ev.ToolName},
+					},
+					ToolInput:     append([]byte(nil), ev.ToolInput...),
+					InputDigest:   ev.InputDigest,
+					InputUnparsed: false,
+					State:         ApprovalPending,
+				}},
+			})
+			a.pendingToast = i18n.Tf(locale, "toast.hookWaiting", map[string]any{"title": th.displayTitle()})
+			if a.NotifyApproval {
+				a.notifyThreadApproval(th, ev.ApprovalID, headline, ev.Message, nil)
+			}
+			a.markThreadUnreadAuto(th, true, false)
+			a.publishRemoteEvent("approval.requested", map[string]string{"thread_id": th.ID, "id": ev.ApprovalID})
+			a.syncThreadTurn(th)
 
 		case "stop":
 			// The stream runner owns completion while it still has a live turn.
@@ -2646,16 +2691,25 @@ func (a *App) ensureAgentTUI(th *Thread, restart bool) {
 	}
 
 	var sessionToken string
-	if req.Provider == agent.ProviderClaude && a.HookServer != nil {
+	hookURL, hookToken := "", ""
+	if a.HookServer != nil {
+		hookURL, hookToken = a.issueHookEndpoint(th.ID, "tui:"+th.ID, 12*time.Hour)
+	}
+	if req.Provider == agent.ProviderClaude && hookURL != "" {
 		sessionToken = rand.Text()
-		req.HookURL = a.HookServer.ThreadURL(th.ID) + "?tui=" + sessionToken
+		req.HookURL = hookURL
+		req.HookToken = hookToken
 	}
 	var env []string
-	if a.HookServer != nil && req.Provider != agent.ProviderDoubao {
+	if hookURL != "" && req.Provider != agent.ProviderDoubao {
 		env = append(env,
-			"COVE_HOOK_URL="+a.HookServer.ThreadURL(th.ID),
+			"COVE_HOOK_URL="+hookURL,
+			"COVE_HOOK_TOKEN="+hookToken,
 			"COVE_THREAD_ID="+th.ID,
 		)
+		if sessionToken != "" {
+			env = append(env, "COVE_TUI_TOKEN="+sessionToken)
+		}
 	}
 	cli := a.CLIStatus[req.Provider]
 	if cli.InWSL() {

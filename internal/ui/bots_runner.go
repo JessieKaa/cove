@@ -347,13 +347,37 @@ func (a *App) runBotStream(
 					}(apID)
 					return
 				}
-				// Bot inbox cards cannot yet display and bind the authoritative input.
-				go func(id string) {
-					<-handleReady
-					if handleRef != nil {
-						handleRef.ResolveApproval(id, agent.ApprovalDeny)
-					}
-				}(apID)
+				if len(ev.ToolInput) == 0 || ev.InputDigest == "" {
+					go func(id string) {
+						<-handleReady
+						if handleRef != nil {
+							handleRef.ResolveApproval(id, agent.ApprovalDeny)
+						}
+					}(apID)
+					return
+				}
+				if digest, err := agent.ApprovalInputDigest(ev.ToolInput); err != nil || digest != ev.InputDigest {
+					go func(id string) {
+						<-handleReady
+						if handleRef != nil {
+							handleRef.ResolveApproval(id, agent.ApprovalDeny)
+						}
+					}(apID)
+					return
+				}
+				// Interactive approval: surface a structured Needs-You card in the Bot chat/inbox.
+				a.handleBotStreamApproval(req.ThreadID, ev, func(allow bool) {
+					go func(id string, ok bool) {
+						<-handleReady
+						if handleRef != nil {
+							dec := agent.ApprovalDeny
+							if ok {
+								dec = agent.ApprovalAllowOnce
+							}
+							handleRef.ResolveApproval(id, dec)
+						}
+					}(apID, allow)
+				})
 			case agent.EventSessionConfig:
 				if ev.SessionConfig != nil && len(ev.SessionConfig.Modes) > 0 && agent.UsesWorkspaceModes(req.Provider) {
 					a.postOnUI(func() {
@@ -627,7 +651,9 @@ func (a *App) startBotChatTurnWithAttachments(b *bots.Bot, chatID, userText stri
 		Environment:  mgr.ControlEnv(b.ID, chatID, nil),
 	}
 	if a.HookServer != nil {
-		req.HookURL = a.HookServer.ThreadURL(req.ThreadID)
+		if url, token := a.issueHookEndpoint(req.ThreadID, "bot:"+req.ThreadID, 2*time.Hour); url != "" {
+			req.HookURL, req.HookToken = url, token
+		}
 	}
 
 	runKey := a.botRunKey(botViewChat, b.ID+":"+chatID)
@@ -718,7 +744,9 @@ func (a *App) startBotWorkerTurn(b *bots.Bot, workerID, userText string) {
 		Environment:  mgr.ControlEnv(b.ID, wk.ChatID, nil),
 	}
 	if a.HookServer != nil {
-		req.HookURL = a.HookServer.ThreadURL(req.ThreadID)
+		if url, token := a.issueHookEndpoint(req.ThreadID, "bot:"+req.ThreadID, 2*time.Hour); url != "" {
+			req.HookURL, req.HookToken = url, token
+		}
 	}
 
 	runKey := a.botRunKey(botViewWorker, workerID)
@@ -799,7 +827,9 @@ func (a *App) startBotGroupReply(mgr *bots.Manager, groupID string, b *bots.Bot,
 		Environment:  mgr.ControlEnv(b.ID, "", nil),
 	}
 	if a.HookServer != nil {
-		req.HookURL = a.HookServer.ThreadURL(req.ThreadID)
+		if url, token := a.issueHookEndpoint(req.ThreadID, "bot:"+req.ThreadID, 2*time.Hour); url != "" {
+			req.HookURL, req.HookToken = url, token
+		}
 	}
 	botID := b.ID
 	runKey := a.botRunKey(botViewGroup, groupID+":"+botID)
@@ -854,7 +884,9 @@ func (a *App) newDesktopBotExecutor() bots.AgentExecutor {
 			Environment:  mgr.ControlEnv(b.ID, homeChatID, nil),
 		}
 		if a.HookServer != nil {
-			req.HookURL = a.HookServer.ThreadURL(req.ThreadID)
+			if url, token := a.issueHookEndpoint(req.ThreadID, "bot:"+req.ThreadID, 2*time.Hour); url != "" {
+				req.HookURL, req.HookToken = url, token
+			}
 		}
 		var outMu sync.Mutex
 		var outBuf agent.FinalTextCollector
@@ -1022,6 +1054,14 @@ func appendBotApprovalMessage(mgr *bots.Manager, b *bots.Bot, groupID, chatID, t
 // handleBotStreamApproval bridges a bidirectional CLI EventApproval (Claude
 // stream-json / Codex app-server) into a Needs-You BotItem approval card.
 func (a *App) handleBotStreamApproval(threadID string, ev agent.Event, resolve func(bool)) {
+	if len(ev.ToolInput) == 0 || ev.InputDigest == "" {
+		resolve(false)
+		return
+	}
+	if digest, err := agent.ApprovalInputDigest(ev.ToolInput); err != nil || digest != ev.InputDigest {
+		resolve(false)
+		return
+	}
 	mgr := a.ensureBotsManager()
 	if mgr == nil {
 		resolve(false)
@@ -1047,7 +1087,10 @@ func (a *App) handleBotStreamApproval(threadID string, ev agent.Event, resolve f
 	if headline == "" {
 		headline = "Tool approval"
 	}
-	detail := strings.TrimSpace(ev.ToolCommand)
+	detail := strings.TrimSpace(string(ev.ToolInput))
+	if detail == "" {
+		detail = strings.TrimSpace(ev.ToolCommand)
+	}
 	if detail == "" {
 		for _, p := range ev.ApprovalParams {
 			if p.Value != "" {
@@ -1125,10 +1168,41 @@ func (a *App) handleBotHookPreToolUse(ev agent.HookEvent) {
 		resolveHook(allow)
 		return
 	}
-	// The legacy HookEvent lacks authoritative input; the Bot inbox only has
-	// a command summary, so it cannot safely offer an interactive approval.
-	resolveHook(false)
-	return
+	if len(ev.ToolInput) == 0 || ev.InputDigest == "" {
+		resolveHook(false)
+		return
+	}
+	if digest, err := agent.ApprovalInputDigest(ev.ToolInput); err != nil || digest != ev.InputDigest {
+		resolveHook(false)
+		return
+	}
+	headline := strings.TrimSpace(ev.Command)
+	if headline == "" {
+		headline = "Tool · " + strings.TrimSpace(ev.ToolName)
+	}
+	chatID, workerID, groupID, origin := resolveBotApprovalContext(mgr, b, target, "Hook PreToolUse")
+	promptTitle := a.tf("bots.hook.promptTitle", map[string]any{"headline": headline})
+	detail := strings.TrimSpace(ev.Command)
+	if detail == "" {
+		detail = string(ev.ToolInput)
+	}
+	it, err := mgr.CreateItem(b.ID, bots.BotItem{
+		Kind:           bots.ItemKindApproval,
+		Title:          promptTitle,
+		Detail:         detail,
+		Origin:         origin,
+		HookApprovalID: ev.ApprovalID,
+		ChatID:         chatID,
+		WorkerID:       workerID,
+		Suggestions:    []string{a.t("bots.hook.allow"), a.t("bots.hook.deny")},
+	})
+	if err != nil {
+		resolveHook(false)
+		return
+	}
+	appendBotApprovalMessage(mgr, b, groupID, chatID, promptTitle, it.ID)
+	a.markSidebar()
+	a.markBots()
 }
 
 func isBotItemDenied(choice string, extraDenyLabels ...string) bool {

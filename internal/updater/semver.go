@@ -85,6 +85,19 @@ func CompareVersions(a, b string) int {
 	if va.patch != vb.patch {
 		return cmpInt(va.patch, vb.patch)
 	}
+	// A -fork build is a distribution fork of the same upstream version and sorts
+	// after the upstream final release while remaining below the next version.
+	forkA := len(va.pre) == 1 && va.pre[0] == "fork"
+	forkB := len(vb.pre) == 1 && vb.pre[0] == "fork"
+	if forkA || forkB {
+		if forkA && forkB {
+			return 0
+		}
+		if forkA {
+			return 1
+		}
+		return -1
+	}
 	// Release without prerelease tag is newer than a prerelease of the same version.
 	if len(va.pre) == 0 && len(vb.pre) == 0 {
 		return 0

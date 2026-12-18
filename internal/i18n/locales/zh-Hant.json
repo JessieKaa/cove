@@ -2050,5 +2050,17 @@
   "bots.apps.multiMCPTarget": "已啟用 {count} 個 MCP 服務",
   "bots.apps.cliSelectAtLeastOne": "請至少勾選一個本機 CLI",
   "bots.apps.mcpPerEndpointTokensLabel": "各端點獨立 API Key / Token（選填，留空則沿用下方共用 Token）",
-  "bots.apps.mcpPresetTokenPlaceholder": "獨立 Key / Token（或 Header: value）"
+  "bots.apps.mcpPresetTokenPlaceholder": "獨立 Key / Token（或 Header: value）",
+  "settings.worktrees.runSetup": "執行 setup 腳本",
+  "settings.worktrees.runSetupDesc": "檢查目前 worktree 的 setup 腳本，僅在確認後執行。",
+  "setup.confirmTitle": "執行 setup 腳本？",
+  "setup.confirmBody": "將在 worktree 中以目前使用者權限執行：",
+  "setup.run": "執行",
+  "setup.cancel": "取消",
+  "setup.noScript": "目前 worktree 找不到 setup 腳本。",
+  "setup.completed": "Setup 腳本執行完成。",
+  "settings.general.persistHistory": "儲存會話歷史",
+  "settings.general.persistHistoryDesc": "在本機儲存會話與工具歷史，並在寫入前遮罩高信賴度祕密。",
+  "settings.general.clearHistory": "清除已儲存歷史",
+  "toast.historyCleared": "已清除儲存的會話歷史。"
 }

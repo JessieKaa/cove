@@ -32,14 +32,20 @@ func TestUntrustedLinkConfirmation(t *testing.T) {
 	}
 	a.openUntrustedWebLink("https://example.org/path")
 	tester.Frame()
-	if opened != "" || !tester.HasText("https://example.org/path") {
-		t.Fatal("missing confirmation or premature open")
+	if opened != "https://example.org/path" || a.linkConfirmOpen.Get() {
+		t.Fatalf("validated web link should open directly, got %q", opened)
 	}
-	if err := tester.Click("Open"); err != nil {
+	// Local paths opened through the OS still require confirmation in UI mode.
+	// Clear the test opener so production confirmation path is exercised.
+	a.openURLFunc = nil
+	localFile := filepath.Join(t.TempDir(), "sample.bin")
+	if err := os.WriteFile(localFile, []byte("x"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if opened != "https://example.org/path" {
-		t.Fatalf("opened %q", opened)
+	a.openLocalPath(localFile)
+	tester.Frame()
+	if !a.linkConfirmOpen.Get() {
+		t.Fatal("local path bypassed confirmation")
 	}
 }
 

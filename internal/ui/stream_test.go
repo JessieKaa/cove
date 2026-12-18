@@ -2,6 +2,7 @@ package coveui
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -1092,8 +1093,12 @@ func TestParallelApprovalKeepsRequests(t *testing.T) {
 		decisions = append(decisions, id)
 		return true
 	})
-	a.applyAgentEvent(th, msg, agent.Event{Kind: agent.EventApproval, ApprovalID: "one", ApprovalHeadline: "First synthetic request"}, nil, false)
-	a.applyAgentEvent(th, msg, agent.Event{Kind: agent.EventApproval, ApprovalID: "two", ApprovalHeadline: "Second synthetic request"}, nil, false)
+	inputOne := json.RawMessage(`{"command":"first"}`)
+	digestOne, _ := agent.ApprovalInputDigest(inputOne)
+	inputTwo := json.RawMessage(`{"command":"second"}`)
+	digestTwo, _ := agent.ApprovalInputDigest(inputTwo)
+	a.applyAgentEvent(th, msg, agent.Event{Kind: agent.EventApproval, ApprovalID: "one", ApprovalHeadline: "First synthetic request", ToolInput: inputOne, InputDigest: digestOne}, nil, false)
+	a.applyAgentEvent(th, msg, agent.Event{Kind: agent.EventApproval, ApprovalID: "two", ApprovalHeadline: "Second synthetic request", ToolInput: inputTwo, InputDigest: digestTwo}, nil, false)
 	tester.Frame()
 	if !tester.HasText("First synthetic request") {
 		t.Fatal("first request was hidden by the second request")

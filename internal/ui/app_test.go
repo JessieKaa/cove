@@ -3041,7 +3041,8 @@ func TestArcUIInteractionsCommandPaletteCopyConfirmAndApprovalKey(t *testing.T) 
 		t.Fatalf("expected re-arm after 3s timeout, not immediate delete")
 	}
 
-	// 4. Pending ApprovalCard approves immediately on Cmd+Enter when no text input is focused.
+	// 4. Global keyboard shortcuts must not approve an ApprovalCard without
+	// focusing the card and reviewing its authoritative input.
 	var pending *ApprovalCard
 	for _, m := range app.activeThread().Messages {
 		if ap := m.pendingApproval(); ap != nil {
@@ -3053,8 +3054,8 @@ func TestArcUIInteractionsCommandPaletteCopyConfirmAndApprovalKey(t *testing.T) 
 		t.Fatalf("expected seeded pending ApprovalCard on active thread")
 	}
 	tester.Key(ui.Cmd, ui.KeyEnter)
-	if pending.State != ApprovalApproved {
-		t.Fatalf("expected Cmd+Enter shortcut to approve pending ApprovalCard, got state=%v", pending.State)
+	if pending.State != ApprovalPending {
+		t.Fatalf("Cmd+Enter must not approve an out-of-focus ApprovalCard, got state=%v", pending.State)
 	}
 }
 

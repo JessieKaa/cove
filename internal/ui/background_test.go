@@ -2,6 +2,7 @@ package coveui
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -28,7 +29,9 @@ func (b *backgroundFixture) Start(_ context.Context, id string, _ remote.Desktop
 
 func (b *backgroundFixture) Watch(ctx context.Context, _ string, emit func(remote.DesktopEvent)) error {
 	emit(remote.DesktopEvent{Agent: &agent.Event{Kind: agent.EventText, Text: "first"}})
-	emit(remote.DesktopEvent{Agent: &agent.Event{Kind: agent.EventApproval, ApprovalID: "synthetic-approval"}})
+	approvalInput := json.RawMessage(`{"command":"synthetic"}`)
+	approvalDigest, _ := agent.ApprovalInputDigest(approvalInput)
+	emit(remote.DesktopEvent{Agent: &agent.Event{Kind: agent.EventApproval, ApprovalID: "synthetic-approval", ToolInput: approvalInput, InputDigest: approvalDigest}})
 	emit(remote.DesktopEvent{Steered: &remote.DesktopSteer{ID: "synthetic-steer", Text: "second prompt"}})
 	b.watchStarted <- struct{}{}
 	select {
@@ -56,7 +59,9 @@ type streamingBackgroundFixture struct{ backgroundFixture }
 
 func (*streamingBackgroundFixture) Watch(_ context.Context, _ string, emit func(remote.DesktopEvent)) error {
 	emit(remote.DesktopEvent{Agent: &agent.Event{Kind: agent.EventText, Text: "Background output"}})
-	emit(remote.DesktopEvent{Agent: &agent.Event{Kind: agent.EventApproval, ApprovalID: "sample-action"}})
+	approvalInput := json.RawMessage(`{"command":"sample"}`)
+	approvalDigest, _ := agent.ApprovalInputDigest(approvalInput)
+	emit(remote.DesktopEvent{Agent: &agent.Event{Kind: agent.EventApproval, ApprovalID: "sample-action", ToolInput: approvalInput, InputDigest: approvalDigest}})
 	emit(remote.DesktopEvent{Steered: &remote.DesktopSteer{ID: "sample-steer", Text: "Sample follow-up"}})
 	emit(remote.DesktopEvent{ApprovalID: "sample-action", Decision: agent.ApprovalAllowOnce})
 	emit(remote.DesktopEvent{Agent: &agent.Event{Kind: agent.EventText, Text: "Follow-up output"}})

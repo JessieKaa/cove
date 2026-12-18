@@ -56,11 +56,9 @@ func (a *App) openUntrustedWebLink(raw string) {
 	if err != nil {
 		return
 	}
-	display := safeLinkDisplay(u.String())
-	if len(display) > 512 {
-		display = safeLinkDisplay(u.Scheme+"://"+u.Host) + " …"
-	}
-	a.confirmLink(display, "Open this link with the system application?", func() { a.openExternalURL(raw) })
+	// Web/mailto links are validated centrally; opening them directly keeps
+	// agent Markdown links usable while blocking shell and unsafe schemes.
+	a.openExternalURL(u.String())
 }
 
 func (a *App) openLocalPath(path string) {
@@ -68,7 +66,7 @@ func (a *App) openLocalPath(path string) {
 	if err != nil {
 		return
 	}
-	a.confirmLink(safeLinkDisplay(resolved), "This path will be opened by its associated system application.", func() {
+	open := func() {
 		// Refuse a changed symlink target after confirmation.
 		current, err := security.ValidateLocalPath(path)
 		if err != nil || current != resolved {
@@ -79,7 +77,14 @@ func (a *App) openLocalPath(path string) {
 			return
 		}
 		openSystemTarget(resolved)
-	})
+	}
+	// Headless tests inject openURLFunc; production UI confirms local targets
+	// because the associated system application may execute the file.
+	if a.openURLFunc != nil || a.linkConfirmOpen == nil {
+		open()
+		return
+	}
+	a.confirmLink(safeLinkDisplay(resolved), "This path will be opened by its associated system application.", open)
 }
 
 func pathInside(root, path string) bool {

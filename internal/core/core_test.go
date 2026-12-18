@@ -1458,17 +1458,23 @@ func TestEngineHookPreToolUseCaseInsensitiveAndNoDeadlock(t *testing.T) {
 	}
 
 	// Lowercase "pretooluse" with wait=1 must register an approval and unblock once resolved.
-	hookURL := hs.ThreadURL("th-lower") + "?wait=1"
+	ep, err := hs.Issue("th-lower", "core-test-lower", time.Hour)
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	hookURL := ep.URL + "?wait=1"
 	respCh := make(chan string, 1)
 	errCh := make(chan error, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, hookURL, strings.NewReader(`{"hook_event_name":"pretooluse","tool_name":"Bash","command":"echo hi"}`))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, hookURL, strings.NewReader(`{"hook_event_name":"pretooluse","tool_name":"Bash","tool_input":{"command":"echo hi"}}`))
 		if err != nil {
 			errCh <- err
 			return
 		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Cove-Hook-Token", ep.Token)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			errCh <- err
@@ -1512,10 +1518,16 @@ func TestEngineHookPreToolUseCaseInsensitiveAndNoDeadlock(t *testing.T) {
 	eng.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hs.ThreadURL("th-closed")+"?wait=1", strings.NewReader(`{"hook_event_name":"PreToolUse","tool_name":"Bash","command":"echo closed"}`))
+	epClosed, err := hs.Issue("th-closed", "core-test-closed", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, epClosed.URL+"?wait=1", strings.NewReader(`{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo closed"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Cove-Hook-Token", epClosed.Token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("closed engine blocking hook deadlocked or failed: %v", err)

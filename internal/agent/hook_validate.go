@@ -36,9 +36,14 @@ func validateHookPayload(body []byte, wait string) (validatedHook, error) {
 	if p.HookEventName != "" && p.Event != "" && p.HookEventName != p.Event {
 		return validatedHook{}, errors.New("conflicting event names")
 	}
-	out.event = firstNonEmpty(p.HookEventName, p.Event)
-	switch out.event {
-	case "PreToolUse", "Notification", "Stop":
+	rawEvent := firstNonEmpty(p.HookEventName, p.Event)
+	switch {
+	case strings.EqualFold(rawEvent, "PreToolUse"):
+		out.event = "PreToolUse"
+	case strings.EqualFold(rawEvent, "Notification"):
+		out.event = "Notification"
+	case strings.EqualFold(rawEvent, "Stop"):
+		out.event = "Stop"
 	default:
 		return validatedHook{}, errors.New("invalid event")
 	}

@@ -213,11 +213,22 @@ func TestHookServerBlockingApproval(t *testing.T) {
 		t.Fatalf("StartHookServer failed: %v", err)
 	}
 	defer hs.Close()
+	ep, err := hs.Issue("th-1", "test-run", time.Hour)
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
 
 	respCh := make(chan string, 1)
 	go func() {
 		body := `{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push -u origin feat/demo"}}`
-		resp, err := http.Post(hs.ThreadURL("th-1")+"?wait=1", "application/json", bytes.NewBufferString(body))
+		req, err := http.NewRequest(http.MethodPost, ep.URL+"?wait=1", bytes.NewBufferString(body))
+		if err != nil {
+			respCh <- "err:" + err.Error()
+			return
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Cove-Hook-Token", ep.Token)
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			respCh <- "err:" + err.Error()
 			return

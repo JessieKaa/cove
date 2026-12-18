@@ -2050,5 +2050,17 @@
   "bots.apps.multiMCPTarget": "{count} MCP-Endpunkte aktiviert",
   "bots.apps.cliSelectAtLeastOne": "Wähle mindestens eine lokale CLI zum Aktivieren aus",
   "bots.apps.mcpPerEndpointTokensLabel": "API-Key / Token pro Endpunkt (optional, leer lassen für gemeinsames Token unten)",
-  "bots.apps.mcpPresetTokenPlaceholder": "Separater Key / Token (oder Header: value)"
+  "bots.apps.mcpPresetTokenPlaceholder": "Separater Key / Token (oder Header: value)",
+  "settings.worktrees.runSetup": "Setup-Skript ausführen",
+  "settings.worktrees.runSetupDesc": "Prüft das Setup-Skript des aktiven Worktrees und führt es erst nach Bestätigung aus.",
+  "setup.confirmTitle": "Setup-Skript ausführen?",
+  "setup.confirmBody": "Das Skript wird mit Ihren Benutzerrechten im Worktree ausgeführt:",
+  "setup.run": "Ausführen",
+  "setup.cancel": "Abbrechen",
+  "setup.noScript": "Kein Setup-Skript im aktiven Worktree gefunden.",
+  "setup.completed": "Setup-Skript abgeschlossen.",
+  "settings.general.persistHistory": "Chatverlauf speichern",
+  "settings.general.persistHistoryDesc": "Speichert Konversationen und Werkzeugverlauf lokal mit Schwärzung vertraulicher Daten.",
+  "settings.general.clearHistory": "Gespeicherten Verlauf löschen",
+  "toast.historyCleared": "Gespeicherter Chatverlauf gelöscht."
 }

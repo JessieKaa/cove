@@ -2050,5 +2050,17 @@
   "bots.apps.multiMCPTarget": "已启用 {count} 个 MCP 服务",
   "bots.apps.cliSelectAtLeastOne": "请至少勾选一个本机 CLI",
   "bots.apps.mcpPerEndpointTokensLabel": "各端点独立 API Key / Token（可选，留空则复用下方共用 Token）",
-  "bots.apps.mcpPresetTokenPlaceholder": "独立 Key / Token（或 Header: value）"
+  "bots.apps.mcpPresetTokenPlaceholder": "独立 Key / Token（或 Header: value）",
+  "settings.worktrees.runSetup": "运行 setup 脚本",
+  "settings.worktrees.runSetupDesc": "检查当前 worktree 的 setup 脚本，仅在确认后运行。",
+  "setup.confirmTitle": "运行 setup 脚本？",
+  "setup.confirmBody": "将在 worktree 中以当前用户权限运行：",
+  "setup.run": "运行",
+  "setup.cancel": "取消",
+  "setup.noScript": "当前 worktree 未找到 setup 脚本。",
+  "setup.completed": "Setup 脚本执行完成。",
+  "settings.general.persistHistory": "保存会话历史",
+  "settings.general.persistHistoryDesc": "在本地保存会话与工具历史，并在写入前脱敏高置信度秘密。",
+  "settings.general.clearHistory": "清除已保存历史",
+  "toast.historyCleared": "已清除保存的会话历史。"
 }

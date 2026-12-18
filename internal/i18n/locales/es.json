@@ -2050,5 +2050,17 @@
   "bots.apps.multiMCPTarget": "{count} servidores MCP habilitados",
   "bots.apps.cliSelectAtLeastOne": "Selecciona al menos una CLI local para habilitar",
   "bots.apps.mcpPerEndpointTokensLabel": "API key / token por servidor (opcional, déjalo vacío para reutilizar el token común)",
-  "bots.apps.mcpPresetTokenPlaceholder": "Clave / token individual (o Header: value)"
+  "bots.apps.mcpPresetTokenPlaceholder": "Clave / token individual (o Header: value)",
+  "settings.worktrees.runSetup": "Ejecutar script setup",
+  "settings.worktrees.runSetupDesc": "Inspecciona el script setup del worktree activo y ejecútalo solo tras confirmar.",
+  "setup.confirmTitle": "¿Ejecutar script setup?",
+  "setup.confirmBody": "Se ejecutará con tus permisos de usuario en el worktree:",
+  "setup.run": "Ejecutar",
+  "setup.cancel": "Cancelar",
+  "setup.noScript": "No se encontró un script setup en el worktree activo.",
+  "setup.completed": "Script setup completado.",
+  "settings.general.persistHistory": "Guardar historial de chat",
+  "settings.general.persistHistoryDesc": "Guarda conversaciones e historial de herramientas localmente con ocultación de secretos.",
+  "settings.general.clearHistory": "Borrar historial guardado",
+  "toast.historyCleared": "Historial de chat guardado borrado."
 }

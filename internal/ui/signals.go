@@ -65,6 +65,7 @@ type appSignals struct {
 	themeSeg              *ui.Signal[int]
 	densitySeg            *ui.Signal[int]
 	backgroundRuns        *ui.Signal[bool]
+	persistHistory        *ui.Signal[bool]
 	preventSleep          *ui.Signal[bool]
 	autoUpdateOn          *ui.Signal[bool]
 	mobileSyncOn          *ui.Signal[bool]
@@ -166,6 +167,7 @@ func (a *App) ensureSignals() {
 	a.sig.themeSeg = ui.NewSignal(themeModeToSegment(a.ThemeMode))
 	a.sig.densitySeg = ui.NewSignal(boolToInt(a.CompactDensity))
 	a.sig.backgroundRuns = ui.NewSignal(a.BackgroundRuns)
+	a.sig.persistHistory = ui.NewSignal(a.PersistHistory)
 	a.sig.preventSleep = ui.NewSignal(a.PreventSleep)
 	a.sig.autoUpdateOn = ui.NewSignal(!a.DisableAutoUpdate)
 	a.sig.mobileSyncOn = ui.NewSignal(a.MobileSyncEnabled && a.RemoteRunning())
@@ -584,6 +586,7 @@ func (a *App) syncScalarSignalsScope(syncAllMessages bool) {
 	setIfDiff(a.sig.themeSeg, themeModeToSegment(a.ThemeMode))
 	setIfDiff(a.sig.densitySeg, boolToInt(a.CompactDensity))
 	setIfDiff(a.sig.backgroundRuns, a.BackgroundRuns)
+	setIfDiff(a.sig.persistHistory, a.PersistHistory)
 	setIfDiff(a.sig.preventSleep, a.PreventSleep)
 	setIfDiff(a.sig.autoUpdateOn, !a.DisableAutoUpdate)
 	setIfDiff(a.sig.mobileSyncOn, a.MobileSyncEnabled && a.RemoteRunning())
