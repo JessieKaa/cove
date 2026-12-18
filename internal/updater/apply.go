@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,8 @@ type StagedUpdate struct {
 	TargetPath     string // Existing Cove.app bundle or executable to replace
 	IsBundle       bool   // True when replacing a macOS .app bundle
 	StopActiveRuns bool   // True when the user explicitly confirmed stopping active background turns
+	binaryDigest   [sha256.Size]byte
+	hasDigest      bool
 }
 
 // DetectAppBundle checks whether execPath resides inside a macOS .app bundle
@@ -57,6 +60,9 @@ func StageUpdate(archivePath, version, execPath string) (*StagedUpdate, error) {
 		execPath = resolved
 	}
 
+	if err := validateArchiveLocation(archivePath); err != nil {
+		return nil, err
+	}
 	stageDir, err := os.MkdirTemp(filepath.Dir(archivePath), "cove-stage-*")
 	if err != nil {
 		return nil, fmt.Errorf("create stage dir: %w", err)
@@ -71,12 +77,24 @@ func StageUpdate(archivePath, version, execPath string) (*StagedUpdate, error) {
 	switch {
 	case strings.HasSuffix(lower, ".zip"):
 		if runtime.GOOS == "darwin" {
+			if err := preflightZip(archivePath); err != nil {
+				return cleanupOnErr(err)
+			}
 			// Use ditto on macOS so symlinks, code signatures, xattrs, and
 			// stapled notarization tickets stay intact.
 			if err := extractZipDitto(archivePath, stageDir); err != nil {
+				if err := os.RemoveAll(stageDir); err != nil {
+					return cleanupOnErr(err)
+				}
+				if err := os.Mkdir(stageDir, 0o700); err != nil {
+					return cleanupOnErr(err)
+				}
 				if err2 := extractZipPureGo(archivePath, stageDir); err2 != nil {
 					return cleanupOnErr(fmt.Errorf("extract zip: %w", err))
 				}
+			}
+			if err := validateExtracted(stageDir); err != nil {
+				return cleanupOnErr(err)
 			}
 		} else {
 			if err := extractZipPureGo(archivePath, stageDir); err != nil {
@@ -113,12 +131,18 @@ func StageUpdate(archivePath, version, execPath string) (*StagedUpdate, error) {
 	if err != nil {
 		return cleanupOnErr(err)
 	}
+	digest, err := hashStagedFile(newBin)
+	if err != nil {
+		return cleanupOnErr(err)
+	}
 	return &StagedUpdate{
-		Version:    version,
-		StageDir:   stageDir,
-		NewPath:    newBin,
-		TargetPath: execPath,
-		IsBundle:   false,
+		Version:      version,
+		StageDir:     stageDir,
+		NewPath:      newBin,
+		TargetPath:   execPath,
+		IsBundle:     false,
+		binaryDigest: digest,
+		hasDigest:    true,
 	}, nil
 }
 
@@ -127,6 +151,19 @@ func StageUpdate(archivePath, version, execPath string) (*StagedUpdate, error) {
 func ApplyAndRelaunch(staged *StagedUpdate) error {
 	if staged == nil || staged.NewPath == "" || staged.TargetPath == "" {
 		return errors.New("staged update is incomplete")
+	}
+
+	if err := validateStaged(staged); err != nil {
+		return err
+	}
+	if staged.hasDigest {
+		digest, err := hashStagedFile(staged.NewPath)
+		if err != nil {
+			return err
+		}
+		if digest != staged.binaryDigest {
+			return errors.New("staged binary digest mismatch")
+		}
 	}
 
 	// Verify parent directory is writable before initiating replacement.
@@ -225,21 +262,52 @@ func applyStandaloneBinary(staged *StagedUpdate) error {
 	}
 
 	targetDir := filepath.Dir(staged.TargetPath)
-	tmpTarget := filepath.Join(targetDir, "."+filepath.Base(staged.TargetPath)+".new")
+	tmp, err := os.CreateTemp(targetDir, ".cove-new-*")
+	if err != nil {
+		return err
+	}
+	tmpTarget := tmp.Name()
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpTarget)
+		return err
+	}
+	if err := os.Remove(tmpTarget); err != nil {
+		return err
+	}
 	if err := copyFile(staged.NewPath, tmpTarget, 0o755); err != nil {
 		return fmt.Errorf("stage replacement binary: %w", err)
 	}
 
 	if runtime.GOOS == "windows" {
-		backup := staged.TargetPath + ".old"
-		_ = os.Remove(backup)
+		backupFile, err := os.CreateTemp(targetDir, ".cove-backup-*")
+		if err != nil {
+			os.Remove(tmpTarget)
+			return err
+		}
+		backup := backupFile.Name()
+		if err := backupFile.Close(); err != nil {
+			os.Remove(backup)
+			os.Remove(tmpTarget)
+			return err
+		}
+		if err := os.Remove(backup); err != nil {
+			os.Remove(tmpTarget)
+			return err
+		}
+		if _, err := os.Lstat(backup); !os.IsNotExist(err) {
+			os.Remove(tmpTarget)
+			return errors.New("backup path already exists")
+		}
 		if err := os.Rename(staged.TargetPath, backup); err != nil {
 			_ = os.Remove(tmpTarget)
 			return fmt.Errorf("backup running binary: %w", err)
 		}
 		if err := os.Rename(tmpTarget, staged.TargetPath); err != nil {
-			_ = os.Rename(backup, staged.TargetPath)
+			rollbackErr := os.Rename(backup, staged.TargetPath)
 			_ = os.Remove(tmpTarget)
+			if rollbackErr != nil {
+				return fmt.Errorf("install replacement binary: %v; rollback failed, original retained at %s: %w", err, backup, rollbackErr)
+			}
 			return fmt.Errorf("install replacement binary: %w", err)
 		}
 	} else {
@@ -274,18 +342,28 @@ func extractZipPureGo(archivePath, destDir string) error {
 	defer r.Close()
 
 	cleanDest := filepath.Clean(destDir)
+	var budget extractBudget
 	for _, f := range r.File {
+		if f.UncompressedSize64 > maxExtractSingle {
+			return errors.New("zip entry too large")
+		}
+		if err := budget.add(int64(f.UncompressedSize64)); err != nil {
+			return err
+		}
+		if f.Mode()&os.ModeType != 0 && !f.FileInfo().IsDir() {
+			return errors.New("unsupported zip entry type")
+		}
 		target, err := safeJoin(cleanDest, f.Name)
 		if err != nil {
 			return err
 		}
 		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0o755); err != nil {
+			if err := secureMkdirAll(cleanDest, target); err != nil {
 				return err
 			}
 			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := secureMkdirAll(cleanDest, filepath.Dir(target)); err != nil {
 			return err
 		}
 		mode := f.Mode()
@@ -320,6 +398,7 @@ func extractTarGz(archivePath, destDir string) error {
 
 	tr := tar.NewReader(gz)
 	cleanDest := filepath.Clean(destDir)
+	var budget extractBudget
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -328,17 +407,20 @@ func extractTarGz(archivePath, destDir string) error {
 		if err != nil {
 			return err
 		}
+		if err := budget.add(hdr.Size); err != nil {
+			return err
+		}
 		target, err := safeJoin(cleanDest, hdr.Name)
 		if err != nil {
 			return err
 		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(target, 0o755); err != nil {
+			if err := secureMkdirAll(cleanDest, target); err != nil {
 				return err
 			}
-		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		case tar.TypeReg, tar.TypeRegA:
+			if err := secureMkdirAll(cleanDest, filepath.Dir(target)); err != nil {
 				return err
 			}
 			mode := os.FileMode(hdr.Mode)
@@ -348,12 +430,22 @@ func extractTarGz(archivePath, destDir string) error {
 			if err := writeFileFromReader(target, tr, mode); err != nil {
 				return err
 			}
+		default:
+			return errors.New("unsupported tar entry type")
 		}
 	}
 	return nil
 }
 
 func safeJoin(base, rel string) (string, error) {
+	if rel == "" || strings.ContainsAny(rel, "\\\x00:") || strings.HasPrefix(rel, "/") {
+		return "", fmt.Errorf("invalid archive path: %q", rel)
+	}
+	for _, part := range strings.Split(rel, "/") {
+		if part == ".." {
+			return "", fmt.Errorf("invalid archive path: %q", rel)
+		}
+	}
 	target := filepath.Clean(filepath.Join(base, rel))
 	if target != base && !strings.HasPrefix(target, base+string(filepath.Separator)) {
 		return "", fmt.Errorf("archive entry escapes target directory: %q", rel)
@@ -362,13 +454,19 @@ func safeJoin(base, rel string) (string, error) {
 }
 
 func writeFileFromReader(path string, r io.Reader, mode os.FileMode) error {
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if err != nil {
 		return err
 	}
 	defer out.Close()
-	_, err = io.Copy(out, r)
-	return err
+	n, err := io.Copy(out, io.LimitReader(r, maxExtractSingle+1))
+	if err != nil {
+		return err
+	}
+	if n > maxExtractSingle {
+		return errors.New("file exceeds extraction limit")
+	}
+	return nil
 }
 
 func copyFile(src, dst string, mode os.FileMode) error {

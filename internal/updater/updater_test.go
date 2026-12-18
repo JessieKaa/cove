@@ -257,7 +257,11 @@ func TestStageUpdateTarGzAndDetectAppBundle(t *testing.T) {
 		t.Fatalf("expected /usr/local/bin/cove not to be detected as .app bundle")
 	}
 
-	tarPath := filepath.Join(t.TempDir(), "Cove-v0.2.0-linux-amd64.tar.gz")
+	archiveDir := t.TempDir()
+	if err := os.Chmod(archiveDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tarPath := filepath.Join(archiveDir, "Cove-v0.2.0-linux-amd64.tar.gz")
 	writeSyntheticTarGz(t, tarPath, "cove", "#!/bin/sh\necho ok\n")
 
 	fakeBin := filepath.Join(t.TempDir(), "cove")
