@@ -11,6 +11,9 @@ func (u WorkspaceUpdate) Save(path string) error {
 	// Never replace inline history or prune files before every dirty transcript
 	// and its referencing index have been committed.
 	for id, msgs := range u.Messages {
+		if !u.Index.HistoryOn() {
+			continue
+		}
 		if err := SaveThreadMessages(path, id, msgs); err != nil {
 			return err
 		}

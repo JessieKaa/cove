@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"cove/internal/security"
 )
 
 var (
@@ -1142,9 +1144,9 @@ func readDiffBlobs(ctx context.Context, dir string, specs []string) map[string]s
 			return "", "", ctx.Err()
 		}
 		if waitErr != nil && !stopped {
-			return "", strings.TrimSpace(stderr.String()), waitErr
+			return "", strings.TrimSpace(security.SecretText(stderr.String())), waitErr
 		}
-		return "", strings.TrimSpace(stderr.String()), nil
+		return "", strings.TrimSpace(security.SecretText(stderr.String())), nil
 	})
 
 	if fallbackFrom < len(unique) && ctx.Err() == nil {
@@ -1196,9 +1198,9 @@ func readDiffBlob(ctx context.Context, dir, spec string) (string, error) {
 			return "", "", ctx.Err()
 		}
 		if waitErr != nil && !stopped {
-			return "", strings.TrimSpace(stderr.String()), waitErr
+			return "", strings.TrimSpace(security.SecretText(stderr.String())), waitErr
 		}
-		return text, strings.TrimSpace(stderr.String()), err
+		return text, strings.TrimSpace(security.SecretText(stderr.String())), err
 	})
 }
 
@@ -1438,7 +1440,7 @@ func runGitBinary(ctx context.Context, bin, dir string, args ...string) (string,
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	if err != nil {
-		msg := strings.TrimSpace(stderr.String())
+		msg := strings.TrimSpace(security.SecretText(stderr.String()))
 		if msg == "" {
 			msg = strings.TrimSpace(stdout.String())
 		}

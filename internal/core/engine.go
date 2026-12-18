@@ -108,7 +108,7 @@ func NewEngine(opts Options) (*Engine, error) {
 		}
 		// Headless writes replace the index independently of the desktop's
 		// first save. Migrate legacy inline history before allowing either writer.
-		if opts.Journal != nil {
+		if opts.Journal != nil && loaded.HistoryOn() {
 			for _, th := range loaded.Threads {
 				if len(th.Messages) > 0 && !config.HasThreadMessagesFile(opts.PrefsPath, th.ID) {
 					if err := config.SaveThreadMessages(opts.PrefsPath, th.ID, th.Messages); err != nil {
@@ -1927,6 +1927,9 @@ func (e *Engine) persistThreadMessagesLocked(th *Thread) error {
 			Tools:             tools,
 			TimelineRecorded:  m.timelineRecorded,
 		})
+	}
+	if !e.prefs.HistoryOn() {
+		return nil
 	}
 	return config.SaveThreadMessages(e.prefsPath, th.ID, saved)
 }

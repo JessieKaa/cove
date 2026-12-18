@@ -4,6 +4,7 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -247,6 +248,7 @@ type SavedSidebar struct {
 
 // Preferences stores Cove's first-launch and workspace settings.
 type Preferences struct {
+	PersistHistory       *bool             `json:"persist_history,omitempty"`
 	Onboarded            bool              `json:"onboarded"`
 	Locale               string            `json:"locale"` // "" = follow system, "en", "zh-Hans"
 	HistoryChecked       map[string]bool   `json:"history_checked,omitempty"`
@@ -304,6 +306,9 @@ type Preferences struct {
 	BotsDefaultPermission       string `json:"bots_default_permission,omitempty"`
 	BotsAutoScanOrca            bool   `json:"bots_auto_scan_orca,omitempty"`
 }
+
+// HistoryOn preserves the legacy default for configurations without the setting.
+func (p Preferences) HistoryOn() bool { return p.PersistHistory == nil || *p.PersistHistory }
 
 // TUIOn reports whether session interactive CLI mode is enabled (default true).
 func (p Preferences) TUIOn() bool {
@@ -367,16 +372,16 @@ func Load(path string) (Preferences, error) {
 	if path == "" {
 		return def, nil
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := readLimited(path, 8<<20)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return def, nil
 		}
-		return def, err
+		return def, fmt.Errorf("load preferences: %w", err)
 	}
 	var p Preferences
 	if err := json.Unmarshal(raw, &p); err != nil {
-		return def, err
+		return def, fmt.Errorf("parse preferences: %w", err)
 	}
 	p.RunSetupScript = false // Legacy automatic setup is never enabled.
 	if len(p.EnabledAgents) == 0 {
@@ -404,7 +409,11 @@ func Load(path string) (Preferences, error) {
 			p.Threads[i].CustomTitle = tabTitles[p.Threads[i].ID]
 		}
 		if len(p.Threads[i].Messages) == 0 && p.Threads[i].ID != "" {
-			if msgs, loadErr := LoadThreadMessages(path, p.Threads[i].ID); loadErr == nil && len(msgs) > 0 {
+			msgs, loadErr := LoadThreadMessages(path, p.Threads[i].ID)
+			if loadErr != nil {
+				return def, fmt.Errorf("load thread %q: %w", p.Threads[i].ID, loadErr)
+			}
+			if len(msgs) > 0 {
 				p.Threads[i].Messages = msgs
 			}
 		}
@@ -474,7 +483,7 @@ func LoadThreadMessages(prefsPath, threadID string) ([]SavedMessage, error) {
 	if fp == "" {
 		return nil, nil
 	}
-	raw, err := os.ReadFile(fp)
+	raw, err := readLimited(fp, 64<<20)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -483,7 +492,7 @@ func LoadThreadMessages(prefsPath, threadID string) ([]SavedMessage, error) {
 	}
 	var doc threadMessagesFile
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parse thread history: %w", err)
 	}
 	return doc.Messages, nil
 }
@@ -499,10 +508,14 @@ func SaveThreadMessages(prefsPath, threadID string, msgs []SavedMessage) error {
 	if len(msgs) == 0 {
 		return DeleteThreadMessages(prefsPath, threadID)
 	}
-	data, err := json.Marshal(threadMessagesFile{
-		ThreadID: threadID,
-		Messages: msgs,
-	})
+	clean, err := redactJSON(msgs)
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(struct {
+		ThreadID string          `json:"thread_id"`
+		Messages json.RawMessage `json:"messages,omitempty"`
+	}{threadID, clean})
 	if err != nil {
 		return err
 	}
@@ -562,6 +575,17 @@ func SaveIndex(path string, p Preferences) error {
 		idx.Threads = make([]SavedThread, len(p.Threads))
 		for i, th := range p.Threads {
 			th.Messages = nil
+			if !p.HistoryOn() {
+				th.Queue = nil
+			} else if len(th.Queue) > 0 {
+				clean, err := redactJSON(th.Queue)
+				if err != nil {
+					return err
+				}
+				if err := json.Unmarshal(clean, &th.Queue); err != nil {
+					return err
+				}
+			}
 			idx.Threads[i] = th
 		}
 	}
@@ -587,6 +611,9 @@ func Save(path string, p Preferences) error {
 			continue
 		}
 		activeIDs[th.ID] = true
+		if !p.HistoryOn() {
+			continue
+		}
 		if len(th.Messages) > 0 {
 			if err := SaveThreadMessages(path, th.ID, th.Messages); err != nil {
 				return err
@@ -607,7 +634,22 @@ func Save(path string, p Preferences) error {
 
 func writeFileAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	st, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("unsafe configuration directory: %s", dir)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return err
+	}
+	if st, err := os.Lstat(path); err == nil && st.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing symlink: %s", path)
+	} else if err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	f, err := os.CreateTemp(dir, filepath.Base(path)+".tmp-*")
@@ -620,6 +662,11 @@ func writeFileAtomic(path string, data []byte) error {
 		_ = os.Remove(tmpName)
 		return err
 	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpName)
+		return err
+	}
 	if err := f.Close(); err != nil {
 		_ = os.Remove(tmpName)
 		return err
@@ -627,6 +674,10 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := os.Rename(tmpName, path); err != nil {
 		_ = os.Remove(tmpName)
 		return err
+	}
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
 	}
 	return nil
 }

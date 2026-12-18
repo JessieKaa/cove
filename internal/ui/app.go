@@ -27,6 +27,7 @@ import (
 	"cove/internal/git"
 	"cove/internal/i18n"
 	"cove/internal/remote"
+	"cove/internal/security"
 	"cove/internal/updater"
 
 	"github.com/egoist/mygo"
@@ -1657,6 +1658,7 @@ func (a *App) clearConfirm(key string) {
 }
 
 func (a *App) toast(msg string) {
+	msg = security.SecretText(msg)
 	// uiCtx.Toast mutates MyGo's reactive toast signal; defer to pendingToast
 	// when called off the UI thread so syncScalarSignals flushes it safely.
 	if a.uiCtx != nil && !a.deferSignalSync.Load() {

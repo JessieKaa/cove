@@ -22,6 +22,7 @@ import (
 	"cove/internal/i18n"
 	"cove/internal/process"
 	"cove/internal/remote"
+	"cove/internal/security"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
@@ -1047,7 +1048,7 @@ func (a *App) launchAgentTurnWithImages(th *Thread, msg *Message, prompt string,
 		req.HookURL = a.HookServer.ThreadURL(th.ID)
 	}
 
-	th.TerminalLogs = append(th.TerminalLogs, fmt.Sprintf("$ %s %q", agent.BinaryName(req.Provider), prompt))
+	th.TerminalLogs = append(th.TerminalLogs, security.SecretText(fmt.Sprintf("$ %s %q", agent.BinaryName(req.Provider), prompt)))
 
 	startedAt := th.StartedAt
 	captureBaseline := func(ctx context.Context) turnDiffBaseline {
@@ -1659,7 +1660,7 @@ func (a *App) applyAgentEventWithBaseline(th *Thread, msg *Message, ev agent.Eve
 
 	case agent.EventLog:
 		if ev.Text != "" {
-			th.TerminalLogs = append(th.TerminalLogs, ev.Text)
+			th.TerminalLogs = append(th.TerminalLogs, security.SecretText(ev.Text))
 			if len(th.TerminalLogs) > 300 {
 				th.TerminalLogs = th.TerminalLogs[len(th.TerminalLogs)-300:]
 			}
@@ -1679,7 +1680,7 @@ func (a *App) applyAgentEventWithBaseline(th *Thread, msg *Message, ev agent.Eve
 				msg.Text += "\n\n"
 			}
 			msg.Text += i18n.Tf(a.currentLocaleTag(), "toast.agentError", map[string]any{"err": ev.Err})
-			th.TerminalLogs = append(th.TerminalLogs, "✕ "+ev.Err)
+			th.TerminalLogs = append(th.TerminalLogs, "✕ "+security.SecretText(ev.Err))
 			a.pendingToast = i18n.Tf(a.currentLocaleTag(), "toast.agentError", map[string]any{"err": ev.Err})
 		}
 
@@ -2499,7 +2500,7 @@ func (a *App) runFallbackShellCommand(th *Thread, cmdLine string) {
 	if th == nil {
 		return
 	}
-	th.TerminalLogs = append(th.TerminalLogs, "$ "+cmdLine)
+	th.TerminalLogs = append(th.TerminalLogs, "$ "+security.SecretText(cmdLine))
 	if th.IsDemo || a.Runner == nil {
 		th.TerminalLogs = append(th.TerminalLogs, "✓ exited 0 (in "+th.WorktreePath+")")
 		return
@@ -2514,7 +2515,7 @@ func (a *App) runFallbackShellCommand(th *Thread, cmdLine string) {
 		a.runOnUI(func() {
 			for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 				if line != "" {
-					th.TerminalLogs = append(th.TerminalLogs, line)
+					th.TerminalLogs = append(th.TerminalLogs, security.SecretText(line))
 				}
 			}
 			if err != nil {
@@ -2715,7 +2716,7 @@ func (a *App) ensureAgentTUI(th *Thread, restart bool) {
 			cancel()
 			th.AgentTerm = term
 			th.agentTermToken = sessionToken
-			th.TerminalLogs = append(th.TerminalLogs, "$ "+spec.Display)
+			th.TerminalLogs = append(th.TerminalLogs, "$ "+security.SecretText(spec.Display))
 			if term != nil {
 				doneCh := term.Done()
 				go func() {
