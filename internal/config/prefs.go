@@ -300,6 +300,7 @@ type Preferences struct {
 	ExternalSyncIncludeArchived bool   `json:"external_sync_include_archived,omitempty"`
 	ExternalSyncOrcaPath        string `json:"external_sync_orca_path,omitempty"`
 	ExternalSyncT3CodePath      string `json:"external_sync_t3code_path,omitempty"`
+	SmoothScrolling             *bool  `json:"smooth_scrolling,omitempty"`
 	TUIEnabled                  *bool  `json:"tui_enabled,omitempty"`
 	BotsResidentEnabled         *bool  `json:"bots_resident_enabled,omitempty"`
 	BotsMobilePushNeedsYou      *bool  `json:"bots_mobile_push_needs_you,omitempty"`
@@ -309,6 +310,9 @@ type Preferences struct {
 
 // HistoryOn preserves the legacy default for configurations without the setting.
 func (p Preferences) HistoryOn() bool { return p.PersistHistory == nil || *p.PersistHistory }
+
+// SmoothScrollOn defaults to true for preferences saved before this setting existed.
+func (p Preferences) SmoothScrollOn() bool { return p.SmoothScrolling == nil || *p.SmoothScrolling }
 
 // TUIOn reports whether session interactive CLI mode is enabled (default true).
 func (p Preferences) TUIOn() bool {

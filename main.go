@@ -328,6 +328,7 @@ func main() {
 			StateKey:             "cove-main",
 			Content:              ui.View(app.View),
 		})
+		app.ApplySmoothScrolling()
 		trackWindowMinimum(app.Win, minWidth, minHeight)
 		_ = app.Win.SetIcon(appIconPNG)
 		app.Win.OnClosed(func() {

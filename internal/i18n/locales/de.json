@@ -843,6 +843,8 @@
   "settings.general.setupGuideDesc": "2-Schritt-Assistent für Sprache und Agents erneut öffnen.",
   "settings.general.reopenGuide": "Assistent öffnen",
   "settings.appearance.subtitle": "Visuelle Darstellung von Cove auf diesem Gerät.",
+  "settings.appearance.smoothScrolling": "Sanftes Scrollen",
+  "settings.appearance.smoothScrollingDesc": "Animiert Mausradscrollen, Folgen und Sprünge. Ausgeschaltet erfolgen sie sofort; die Systemeinstellung für reduzierte Bewegung hat Vorrang.",
   "settings.appearance.theme": "Design",
   "settings.appearance.themeDesc": "Systemdesign übernehmen oder fest auswählen.",
   "settings.appearance.themeLight": "Hell",

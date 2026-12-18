@@ -843,6 +843,8 @@
   "settings.general.setupGuideDesc": "言語と Agent を選ぶ 2 ステップのガイドを再度開きます。",
   "settings.general.reopenGuide": "ガイドを開く",
   "settings.appearance.subtitle": "このデバイスでの Cove の見た目を調整します。",
+  "settings.appearance.smoothScrolling": "滑らかなスクロール",
+  "settings.appearance.smoothScrollingDesc": "ホイール、追従、ジャンプをアニメーション表示します。オフでは即座に移動し、システムの視差効果を減らす設定が優先されます。",
   "settings.appearance.theme": "テーマ",
   "settings.appearance.themeDesc": "システムの外観に合わせるか、固定で選択します。",
   "settings.appearance.themeLight": "ライト",

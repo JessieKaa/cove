@@ -843,6 +843,8 @@
   "settings.general.setupGuideDesc": "Reabrir el asistente de 2 pasos para idioma y agentes.",
   "settings.general.reopenGuide": "Abrir guía",
   "settings.appearance.subtitle": "Aspecto visual de Cove en este dispositivo.",
+  "settings.appearance.smoothScrolling": "Desplazamiento suave",
+  "settings.appearance.smoothScrollingDesc": "Anima el desplazamiento con la rueda, el seguimiento y los saltos. Al desactivarlo son inmediatos; prevalece la opción del sistema para reducir el movimiento.",
   "settings.appearance.theme": "Tema",
   "settings.appearance.themeDesc": "Sigue la apariencia del sistema o elige una fija.",
   "settings.appearance.themeLight": "Claro",

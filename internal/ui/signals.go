@@ -70,6 +70,7 @@ type appSignals struct {
 	autoUpdateOn          *ui.Signal[bool]
 	mobileSyncOn          *ui.Signal[bool]
 	showHookOutput        *ui.Signal[bool]
+	smoothScrolling       *ui.Signal[bool]
 	tuiEnabled            *ui.Signal[bool]
 	compactDensity        *ui.Signal[bool]
 	runSetupScript        *ui.Signal[bool]
@@ -172,6 +173,7 @@ func (a *App) ensureSignals() {
 	a.sig.autoUpdateOn = ui.NewSignal(!a.DisableAutoUpdate)
 	a.sig.mobileSyncOn = ui.NewSignal(a.MobileSyncEnabled && a.RemoteRunning())
 	a.sig.showHookOutput = ui.NewSignal(!a.HideHookOutput)
+	a.sig.smoothScrolling = ui.NewSignal(a.SmoothScrolling)
 	a.sig.tuiEnabled = ui.NewSignal(a.TUIEnabled)
 	a.sig.compactDensity = ui.NewSignal(a.CompactDensity)
 	a.sig.runSetupScript = ui.NewSignal(a.RunSetupScript)
@@ -591,6 +593,7 @@ func (a *App) syncScalarSignalsScope(syncAllMessages bool) {
 	setIfDiff(a.sig.autoUpdateOn, !a.DisableAutoUpdate)
 	setIfDiff(a.sig.mobileSyncOn, a.MobileSyncEnabled && a.RemoteRunning())
 	setIfDiff(a.sig.showHookOutput, !a.HideHookOutput)
+	setIfDiff(a.sig.smoothScrolling, a.SmoothScrolling)
 	setIfDiff(a.sig.tuiEnabled, a.TUIEnabled)
 	setIfDiff(a.sig.compactDensity, a.CompactDensity)
 	setIfDiff(a.sig.runSetupScript, a.RunSetupScript)
