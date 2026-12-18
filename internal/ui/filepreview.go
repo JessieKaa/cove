@@ -67,6 +67,9 @@ func (a *App) openMarkdownLink(rawURL string) {
 }
 
 func (a *App) openMarkdownLinkFrom(pane *ChatPane, th *Thread, rawURL string) {
+	if hasLinkControl(rawURL) {
+		return
+	}
 	worktree := ""
 	displayBase := ""
 	if th != nil {
@@ -81,15 +84,28 @@ func (a *App) openMarkdownLinkFrom(pane *ChatPane, th *Thread, rawURL string) {
 			}
 		}
 	}
-	path, line, _ := parseLocalFileRef(rawURL, worktree)
-	if path == "" {
-		dest := cleanMarkdownDest(rawURL)
-		lower := strings.ToLower(dest)
-		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "mailto:") {
-			a.openExternalURL(dest)
-		}
+	dest := cleanMarkdownDest(rawURL)
+	lower := strings.ToLower(dest)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "mailto:") {
+		a.openUntrustedWebLink(dest)
 		return
 	}
+	path, line, _ := parseLocalFileRef(rawURL, worktree)
+	if path == "" {
+		return
+	}
+	resolved, inside, ok := checkedMarkdownPath(displayBase, path)
+	if !ok {
+		return
+	}
+	if !inside {
+		if !filepath.IsAbs(dest) && !strings.HasPrefix(lower, "file://") && !strings.HasPrefix(dest, "~/") {
+			return
+		}
+		a.openLocalPath(resolved)
+		return
+	}
+	path = resolved
 	canPreview := a.canPreviewFileLink(th)
 	if canPreview {
 		a.invalidatePreviewRequest()
@@ -148,7 +164,7 @@ func (a *App) openMarkdownLinkFrom(pane *ChatPane, th *Thread, rawURL string) {
 				a.ShowDiff = true
 				a.markDiff()
 			default:
-				a.openExternalURL(path)
+				a.openLocalPath(path)
 			}
 		}
 		if live {
@@ -170,6 +186,6 @@ func (a *App) openLocalFileInEditor(path string, line, col int) {
 		return
 	}
 	if err := git.OpenFileWithEditor(a.editorSpec(), path, line, col); err != nil {
-		a.openExternalURL(path)
+		a.openLocalPath(path)
 	}
 }

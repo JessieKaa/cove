@@ -88,6 +88,9 @@ type App struct {
 	closeOnce               sync.Once
 	procStatsOnce           sync.Once
 	openURLFunc             func(string)
+	linkConfirmOpen         *ui.Signal[bool]
+	linkConfirmTarget       *ui.Signal[string]
+	linkConfirmAction       func()
 	probeConnectorCLIsFunc  func(context.Context, bots.ConnectorKind) []bots.ConnectorCLIStatus
 	attachmentDir           string
 	pickFilesFunc           func() ([]string, error)
@@ -306,12 +309,14 @@ type App struct {
 func NewApp() *App {
 	repos, threads := seedData()
 	a := &App{
-		hosts:          newHostPicker(),
-		Repos:          repos,
-		Threads:        threads,
-		ActiveThreadID: threads[0].ID,
-		NavHistory:     []string{threads[0].ID},
-		NavIdx:         0,
+		hosts:             newHostPicker(),
+		linkConfirmOpen:   ui.NewSignal(false),
+		linkConfirmTarget: ui.NewSignal(""),
+		Repos:             repos,
+		Threads:           threads,
+		ActiveThreadID:    threads[0].ID,
+		NavHistory:        []string{threads[0].ID},
+		NavIdx:            0,
 		Panes: []*ChatPane{
 			{
 				ID: "pane-1",
@@ -1940,16 +1945,9 @@ func (a *App) defaultOpenTerminal(dir string, env []string) (*terminal.Terminal,
 		// Never silently fall back to Cove's own process CWD when a worktree path is missing.
 		return nil, fmt.Errorf("worktree directory does not exist: %s", workDir)
 	}
-	started, exited := terminalProcCallbacks("terminal-tray")
-	return terminal.New(terminal.Options{
-		OnProcessStarted: started,
-		OnExit:           exited,
-		Dir:              workDir,
-		Env:              env,
-		Font:             terminal.Font{Family: a.EffectiveMonoFont()},
-		OnZoom:           a.handleTerminalZoom,
-		ShellIntegration: true,
-	})
+	opts := a.terminalOptionsFor(workDir, env, nil, "terminal-tray")
+	opts.Font = terminal.Font{Family: a.EffectiveMonoFont()}
+	return terminal.New(opts)
 }
 
 func (a *App) defaultOpenAgentTerminal(dir string, command []string, env []string) (*terminal.Terminal, error) {
@@ -1960,16 +1958,16 @@ func (a *App) defaultOpenAgentTerminal(dir string, command []string, env []strin
 		// Never silently fall back to Cove's own process CWD when a worktree path is missing.
 		return nil, fmt.Errorf("worktree directory does not exist: %s", workDir)
 	}
-	started, exited := terminalProcCallbacks("agent-tui")
-	return terminal.New(terminal.Options{
-		OnProcessStarted: started,
-		OnExit:           exited,
-		Command:          command,
-		Dir:              workDir,
-		Env:              env,
-		OnZoom:           a.handleTerminalZoom,
-		ShellIntegration: true,
-	})
+	return terminal.New(a.terminalOptionsFor(workDir, env, command, "agent-tui"))
+}
+
+func (a *App) terminalOptionsFor(dir string, env, command []string, kind string) terminal.Options {
+	started, exited := terminalProcCallbacks(kind)
+	return terminal.Options{
+		OnProcessStarted: started, OnExit: exited, Command: command, Dir: dir, Env: env,
+		OnZoom: a.handleTerminalZoom, ShellIntegration: true, NoClipboardWrite: true,
+		OpenLink: func(link string) bool { a.openUntrustedWebLink(link); return true },
+	}
 }
 
 func expandHome(p string) string {
@@ -2496,6 +2494,7 @@ func (a *App) View() {
 			a.renderSimplePickerPopover(activePal)
 			a.renderLangPickerPopover(activePal)
 			a.renderFontPickerPopover(activePal)
+			a.renderLinkConfirmation()
 			a.renderUpdateModal(activePal)
 			a.renderAgentLogModal(activePal)
 			a.renderHistoryImport(activePal)
