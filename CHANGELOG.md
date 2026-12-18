@@ -4,6 +4,41 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.43.0-fork (2026-12-18)
+
+Changes since `v0.43.0`.
+
+- feat(release): support -fork tags and unsigned Windows fork releases
+- feat(ui): default sidebar new-session modal to main directory
+- feat(remote): rate limit pairing attempts per source IP
+- feat(bots): render bot output stream as an interleaved chat-style timeline (#302)
+- feat(ui): add chat wheel speed setting
+- tune(ui): set chat wheel scale to 2.0
+- feat(ui): scale chat message list wheel scrolling
+- fix(smooth): stabilize follow-end glide and smooth scroll switch
+- feat(mygo): smooth virtual list scrolling with runtime toggle
+- feat: add smooth scrolling preference
+- feat(ui): animate programmatic transcript scrolling
+- feat(ui): add session import filters and smooth scrolling design
+- fix(dev): stop attached Cove service before restart
+- feat(dev): add procstats build and restart script
+- feat(procstats): add headless serve probe switch
+- feat(security): complete v1 hardening implementation
+- Add setup inspection primitives and remote image open action
+- Harden updater archive staging and replacement paths
+- Add initial history and log data protections
+- Add strict hook payload validation primitive
+- feat(security): harden external link handling and terminal clipboard
+- Disable automatic setup and remote message images; validate git branches
+- Harden approval input and bot authorization
+- Harden updater checksum and download handling
+- Harden release workflows and enforce signing checks
+- feat(security): prepare hook token handling
+- fix(agent): canonicalize Pi trust paths across symlinks
+- feat(release): support -fork release tags
+- fix(ui): reconcile Doubao model label with upstream helper
+- Add opt-in subprocess resource probe
+
 ## v0.43.0 (2026-12-18)
 
 Changes since `v0.42.1`.
