@@ -131,6 +131,8 @@
   "quota.refresh": "Refresh usage",
   "quota.loading": "Checking usage…",
   "quota.unavailable": "Usage unavailable",
+  "quota.keychainLocked": "Credentials locked in OS keychain",
+  "quota.noPlan": "No active Coding Plan",
   "quota.failed": "Could not refresh usage",
   "quota.retry": "Try again after {time}",
   "quota.plan": "Plan {plan}",
@@ -1008,6 +1010,7 @@
   "blank.noExistingWorktrees": "No existing worktrees",
   "blank.selectWorktree": "Select worktree",
   "blank.mainDirPill": "Local · {branch}",
+  "blank.mainDirOnlyPill": "Main directory",
   "blank.quickChatPill": "Quick Chat",
   "picker.selectWorktree": "Existing worktree",
   "toast.noExistingWorktree": "Select an existing worktree first",
@@ -1028,6 +1031,7 @@
   "newWorktree.modeWorktree": "New Worktree",
   "newWorktree.modeMainRepo": "Main Directory",
   "newWorktree.mainDirHint": "Runs directly in the repository checkout on branch {branch} without creating a linked worktree.",
+  "newWorktree.mainDirNoBranchHint": "Runs directly in the repository checkout without creating a linked worktree.",
   "reply.openedInMainRepo": "Connected {model} directly to {repo} ({branch}) in the main repository directory.",
   "reply.startedQuickChat": "Started a lightweight conversation with {model} (no Git worktree).",
   "notify.completedTitle": "Task finished",
@@ -2071,5 +2075,6 @@
   "settings.general.persistHistory": "Save chat history",
   "settings.general.persistHistoryDesc": "Persist conversation and tool history locally with secret redaction.",
   "settings.general.clearHistory": "Clear saved history",
-  "toast.historyCleared": "Saved chat history cleared."
+  "toast.historyCleared": "Saved chat history cleared.",
+  "bots.apps.edit": "Edit"
 }

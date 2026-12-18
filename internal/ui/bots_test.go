@@ -1859,6 +1859,21 @@ func TestBotConnectorCLIModeUI(t *testing.T) {
 			a.openAddConnectorModal()
 			tt.Advance(260 * time.Millisecond)
 
+			waitCLIProbe := func() {
+				t.Helper()
+				// Drain the real background probe goroutine's postOnUI callback rather than
+				// relying on a fixed synthetic tt.Advance window that can lose races on Windows CI.
+				deadline := time.Now().Add(3 * time.Second)
+				for a.bots.connectorCLIProbeBusy && time.Now().Before(deadline) {
+					time.Sleep(2 * time.Millisecond)
+					tt.Frame()
+				}
+				if a.bots.connectorCLIProbeBusy {
+					t.Fatal("timed out waiting for connector CLI probe to settle")
+				}
+				tt.Frame()
+			}
+
 			// 1. Open Google Workspace -> verify official multi-MCP presets (Gmail, Calendar, Drive, etc.) can be multi-selected.
 			if err := tt.Click(a.t("bots.apps.cat.email")); err != nil {
 				t.Fatalf("click Email category: %v", err)
@@ -1867,8 +1882,7 @@ func TestBotConnectorCLIModeUI(t *testing.T) {
 			if err := tt.Click(a.t("bots.apps.addBtn") + " " + a.botConnectorName(bots.ConnectorGoogle)); err != nil {
 				t.Fatalf("click Add Google Workspace: %v", err)
 			}
-			// Let background probe postOnUI settle.
-			tt.Advance(80 * time.Millisecond)
+			waitCLIProbe()
 
 			for _, presetLabel := range []string{"Gmail", "Google Calendar", "Google Drive"} {
 				if err := tt.Click(presetLabel); err != nil {
@@ -1903,7 +1917,7 @@ func TestBotConnectorCLIModeUI(t *testing.T) {
 			if err := tt.Click(a.t("bots.apps.addedBtn") + " " + a.botConnectorName(bots.ConnectorGoogle)); err != nil {
 				t.Fatalf("re-open Google Workspace: %v", err)
 			}
-			tt.Advance(80 * time.Millisecond)
+			waitCLIProbe()
 			if err := tt.Click(a.t("bots.apps.modeCLI")); err != nil {
 				t.Fatalf("click Local CLI mode tab: %v", err)
 			}
@@ -1958,7 +1972,7 @@ func TestBotConnectorCLIModeUI(t *testing.T) {
 			if err := tt.Click(a.t("bots.apps.signInBtn") + " Vercel"); err != nil {
 				t.Fatalf("click Sign in Vercel: %v", err)
 			}
-			tt.Advance(80 * time.Millisecond)
+			waitCLIProbe()
 			if err := tt.Click(a.t("bots.apps.advancedToggleCLI")); err != nil {
 				t.Fatalf("click Manual URL / CLI mode on Vercel: %v", err)
 			}
@@ -3988,6 +4002,291 @@ func TestOpenCodeBotWorklogUpdatesCommandLiveAndOnEnd(t *testing.T) {
 			}
 			if !tt.HasText("git status -sb") || !tt.HasText("go test ./...") {
 				t.Fatalf("expected final rendered worklog to show actual commands, texts=%q", tt.Texts())
+			}
+		})
+	}
+}
+
+func TestBotStreamOpenCodeCodeModeExecuteWorklog(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dark bool
+	}{
+		{"light", false},
+		{"dark", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, tt := newHeadlessApp(tc.dark, "en")
+			defer a.Close()
+
+			mgr, err := bots.NewManager(t.TempDir(), bots.NewMemorySecretStore())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer mgr.WaitBackgroundRuns()
+			a.InitBotsManager(mgr)
+			b, err := mgr.CreateBot(bots.CreateBotInput{Name: "CodeModeBot", Provider: "opencode", OwnerName: "Owner"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			chatID := b.Chats[0].ID
+
+			stepStart := make(chan struct{})
+			stepUpdate := make(chan struct{})
+			stepFinish := make(chan struct{})
+
+			shellRaw := []byte(`{"code":"const r = await tools.shell({ command: \"git status --short\" });\nconsole.log(r);"}`)
+			jsRaw := []byte(`{"code":"\n  const files = await tools.glob({ pattern: \"**/*.go\" });\n  console.log(files.length);\n"}`)
+			const wantJSFull = `const files = await tools.glob({ pattern: "**/*.go" }); console.log(files.length);`
+			const wantJSTrunc = `const files = await tools.glob({ pattern: "**/*.go" }); console.log(files.length…`
+
+			a.Runner = zcodeTestRunnerFunc(func(_ context.Context, req agent.RunRequest, emit func(agent.Event)) (*agent.RunHandle, error) {
+				done := make(chan struct{})
+				if strings.HasSuffix(req.ThreadID, "::auto") {
+					go func() {
+						defer close(done)
+						emit(agent.Event{Kind: agent.EventText, Text: `{"add":[],"forget":[]}`})
+						emit(agent.Event{Kind: agent.EventDone})
+					}()
+					return agent.NewRunHandle(func() {}, done), nil
+				}
+				go func() {
+					defer close(done)
+					startSem := agent.SemanticizeToolCall("", "execute", "execute", []byte(`{}`))
+					emit(agent.Event{
+						Kind:       agent.EventToolStart,
+						ToolID:     "cm-1",
+						ToolKind:   startSem.Kind,
+						ToolAction: startSem.Action,
+						ToolTarget: startSem.Target,
+						ToolLabel:  startSem.Label,
+					})
+					close(stepStart)
+
+					<-stepUpdate
+					shellSem := agent.SemanticizeToolCall("", "execute", "execute", shellRaw)
+					emit(agent.Event{
+						Kind:        agent.EventToolUpdate,
+						ToolID:      "cm-1",
+						ToolKind:    shellSem.Kind,
+						ToolAction:  shellSem.Action,
+						ToolTarget:  shellSem.Target,
+						ToolLabel:   shellSem.Label,
+						ToolCommand: shellSem.Target,
+					})
+					emit(agent.Event{
+						Kind:       agent.EventToolStart,
+						ToolID:     "cm-2",
+						ToolKind:   startSem.Kind,
+						ToolAction: startSem.Action,
+						ToolTarget: startSem.Target,
+						ToolLabel:  startSem.Label,
+					})
+					jsSem := agent.SemanticizeToolCall("", "execute", "execute", jsRaw)
+					emit(agent.Event{
+						Kind:        agent.EventToolUpdate,
+						ToolID:      "cm-2",
+						ToolKind:    jsSem.Kind,
+						ToolAction:  jsSem.Action,
+						ToolTarget:  jsSem.Target,
+						ToolLabel:   jsSem.Label,
+						ToolCommand: wantJSFull,
+					})
+
+					<-stepFinish
+					emit(agent.Event{Kind: agent.EventToolEnd, ToolID: "cm-1", ToolKind: shellSem.Kind, ToolAction: shellSem.Action, ToolTarget: shellSem.Target, ToolLabel: shellSem.Label, ToolCommand: shellSem.Target})
+					emit(agent.Event{Kind: agent.EventToolEnd, ToolID: "cm-2", ToolKind: jsSem.Kind, ToolAction: jsSem.Action, ToolTarget: jsSem.Target, ToolLabel: jsSem.Label, ToolCommand: wantJSFull})
+					emit(agent.Event{Kind: agent.EventText, Text: "Code Mode inspection complete."})
+					emit(agent.Event{Kind: agent.EventDone})
+				}()
+				return agent.NewRunHandle(func() {}, done), nil
+			})
+
+			key := a.botRunKey(botViewChat, b.ID+":"+chatID)
+			a.openBotChat(b.ID, chatID)
+			a.startBotChatTurn(b, chatID, "Inspect repo with Code Mode")
+
+			<-stepStart
+			summary1 := a.tf("bots.worklog.workingWithTools", map[string]any{"count": 1})
+			frameUntil(t, tt, "initial execute tool visible", func() bool {
+				return tt.HasText(summary1)
+			})
+			if err := tt.Click(summary1); err != nil {
+				t.Fatalf("click live worklog toggle %q: %v", summary1, err)
+			}
+			tt.Frame()
+			if !tt.HasText("Command") {
+				t.Fatalf("expected initial placeholder Command before rawInput arrives, texts=%q", tt.Texts())
+			}
+
+			close(stepUpdate)
+			frameUntil(t, tt, "live Code Mode updates render extracted command and JS summary", func() bool {
+				return tt.HasText("git status --short") && tt.HasText(wantJSFull)
+			})
+			if tt.HasText(wantJSTrunc + "  " + wantJSFull) {
+				t.Fatalf("expected truncated Code Mode label not to duplicate with full command, texts=%q", tt.Texts())
+			}
+
+			close(stepFinish)
+			frameUntil(t, tt, "code mode bot stream finish", func() bool { return !a.isBotRunActive(key) })
+			tt.Frame()
+
+			botSnap := mgr.BotByID(b.ID)
+			msgs := botSnap.Chats[0].Messages
+			last := msgs[len(msgs)-1]
+			if len(last.ToolCalls) != 2 {
+				t.Fatalf("ToolCalls = %+v, want 2 entries", last.ToolCalls)
+			}
+			if last.ToolCalls[0].Label != "git status --short" || last.ToolCalls[0].Command != "git status --short" {
+				t.Fatalf("ToolCalls[0] = %+v, want git status --short", last.ToolCalls[0])
+			}
+			if last.ToolCalls[1].Label != wantJSTrunc || last.ToolCalls[1].Command != wantJSFull {
+				t.Fatalf("ToolCalls[1] = %+v, want label=%q cmd=%q", last.ToolCalls[1], wantJSTrunc, wantJSFull)
+			}
+		})
+	}
+}
+
+func TestMultipleCustomMCPUIAddEditRemove(t *testing.T) {
+	cases := []struct {
+		name   string
+		dark   bool
+		locale string
+	}{
+		{name: "light-zh", dark: false, locale: "zh-Hans"},
+		{name: "dark-en", dark: true, locale: "en"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a, tt := newHeadlessApp(tc.dark, tc.locale)
+			defer a.Close()
+
+			mgr, err := bots.NewManager(t.TempDir(), bots.NewMemorySecretStore())
+			if err != nil {
+				t.Fatal(err)
+			}
+			scout, err := mgr.CreateBot(bots.CreateBotInput{Name: "Scout", Provider: "claude", OwnerName: "Owner"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.InitBotsManager(mgr)
+			a.setActivePage("bots")
+			a.bots.activeBotID = scout.ID
+			a.bots.inspectorOpen = true
+			a.bots.inspectorTab.Set(botInspConnectors)
+			tt.Frame()
+
+			// 1. Add first Custom MCP (HTTP).
+			a.openAddConnectorModal()
+			tt.Advance(250 * time.Millisecond)
+			if err := tt.Click(a.t("bots.apps.addByURL")); err != nil {
+				t.Fatalf("click addByURL #1: %v", err)
+			}
+			tt.Frame()
+			a.bots.connectorCustomName.Set("Internal Docs")
+			a.bots.connectorURL.Set("https://docs.example.test/mcp")
+			a.bots.connectorToken.Set("sec_docs")
+			tt.Frame()
+			if err := tt.Click(a.t("bots.apps.connectSave")); err != nil {
+				t.Fatalf("save custom mcp #1: %v", err)
+			}
+			tt.Frame()
+
+			// Catalog renders the first custom MCP as its own individual item while keeping the template addable.
+			if err := tt.Click(a.t("bots.apps.cat.custom")); err != nil {
+				t.Fatalf("click custom category #1: %v", err)
+			}
+			tt.Frame()
+			if !tt.HasText("Internal Docs") || !tt.HasText("https://docs.example.test/mcp") {
+				t.Fatalf("expected Internal Docs as its own item in catalog, texts=%q", tt.Texts())
+			}
+
+			// 2. Add second Custom MCP (stdio) without overwriting the first.
+			if err := tt.Click(a.t("bots.apps.addByURL")); err != nil {
+				t.Fatalf("click addByURL #2: %v", err)
+			}
+			tt.Frame()
+			if a.bots.connectorEditingID != "" || a.bots.connectorURL.Peek() != "" || a.bots.connectorCustomName.Peek() != "" {
+				t.Fatalf("expected blank form for new custom MCP, editingID=%q name=%q url=%q",
+					a.bots.connectorEditingID, a.bots.connectorCustomName.Peek(), a.bots.connectorURL.Peek())
+			}
+			a.bots.connectorMCPTransport.Set(1)
+			a.bots.connectorCustomName.Set("Local FS")
+			a.bots.connectorMCPCmd.Set("npx")
+			a.bots.connectorMCPArgs.Set("-y @mcp/fs /tmp")
+			tt.Frame()
+			if err := tt.Click(a.t("bots.apps.connectSave")); err != nil {
+				t.Fatalf("save custom mcp #2: %v", err)
+			}
+			tt.Frame()
+			if !tt.HasText("Internal Docs") || !tt.HasText("Local FS") || !tt.HasText("npx -y @mcp/fs /tmp") {
+				t.Fatalf("expected both custom MCPs as individual items in catalog, texts=%q", tt.Texts())
+			}
+			if dir := os.Getenv("COVE_SCREENSHOT_DIR"); dir != "" {
+				savePNG(t, filepath.Join(dir, "bots-multi-mcp-catalog-"+tc.name+".png"), tt.Image())
+			}
+
+			// Clicking an individual custom MCP item in the catalog opens its edit drawer.
+			if err := tt.Click(a.t("bots.apps.addedBtn") + " Local FS"); err != nil {
+				t.Fatalf("click Local FS catalog item: %v", err)
+			}
+			tt.Frame()
+			if a.bots.connectorEditingID == "" || a.bots.connectorCustomName.Peek() != "Local FS" || a.bots.connectorMCPCmd.Peek() != "npx" {
+				t.Fatalf("expected catalog item click to open Local FS edit form, editingID=%q name=%q cmd=%q",
+					a.bots.connectorEditingID, a.bots.connectorCustomName.Peek(), a.bots.connectorMCPCmd.Peek())
+			}
+			if err := tt.Click(a.t("bots.apps.backToCatalog")); err != nil {
+				t.Fatalf("click back to catalog: %v", err)
+			}
+			tt.Frame()
+
+			a.bots.connectorOpen.Set(false)
+			tt.Advance(250 * time.Millisecond)
+
+			// Inspector renders both custom MCPs with distinct keys and custom display names.
+			conns := mgr.BotByID(scout.ID).Connectors
+			if len(conns) != 2 {
+				t.Fatalf("expected 2 custom MCP connectors, got %d (%+v)", len(conns), conns)
+			}
+			if !tt.HasText("Internal Docs") || !tt.HasText("Local FS") {
+				t.Fatalf("expected both custom MCP names in inspector, texts=%q", tt.Texts())
+			}
+			if dir := os.Getenv("COVE_SCREENSHOT_DIR"); dir != "" {
+				savePNG(t, filepath.Join(dir, "bots-multi-mcp-"+tc.name+".png"), tt.Image())
+			}
+
+			// 3. Edit the first custom MCP from the inspector and verify in-place update.
+			if err := tt.Click(a.t("bots.apps.edit") + " Internal Docs"); err != nil {
+				t.Fatalf("click edit Internal Docs: %v", err)
+			}
+			tt.Advance(250 * time.Millisecond)
+			if a.bots.connectorEditingID != conns[0].ID || a.bots.connectorCustomName.Peek() != "Internal Docs" {
+				t.Fatalf("expected edit form prefilled for first custom MCP, editingID=%q name=%q",
+					a.bots.connectorEditingID, a.bots.connectorCustomName.Peek())
+			}
+			a.bots.connectorCustomName.Set("Docs v2")
+			tt.Frame()
+			if err := tt.Click(a.t("bots.apps.connectSave")); err != nil {
+				t.Fatalf("save edited custom mcp #1: %v", err)
+			}
+			tt.Frame()
+			a.bots.connectorOpen.Set(false)
+			tt.Frame()
+
+			connsAfterEdit := mgr.BotByID(scout.ID).Connectors
+			if len(connsAfterEdit) != 2 || connsAfterEdit[0].Settings["name"] != "Docs v2" {
+				t.Fatalf("expected in-place edit preserving 2 connectors, got %+v", connsAfterEdit)
+			}
+
+			// 4. Remove only the second custom MCP from the inspector.
+			if err := tt.Click(a.t("bots.apps.disconnect") + " Local FS"); err != nil {
+				t.Fatalf("click disconnect Local FS: %v", err)
+			}
+			tt.Frame()
+			connsAfterRemove := mgr.BotByID(scout.ID).Connectors
+			if len(connsAfterRemove) != 1 || connsAfterRemove[0].Settings["name"] != "Docs v2" {
+				t.Fatalf("expected only Docs v2 remaining after removing Local FS, got %+v", connsAfterRemove)
 			}
 		})
 	}

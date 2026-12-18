@@ -131,6 +131,8 @@
   "quota.refresh": "사용량 새로고침",
   "quota.loading": "사용량 확인 중…",
   "quota.unavailable": "사용량을 확인할 수 없음",
+  "quota.keychainLocked": "OS 키체인의 자격 증명을 읽을 수 없음",
+  "quota.noPlan": "활성 Coding Plan 요금제 없음",
   "quota.failed": "사용량을 새로고침할 수 없음",
   "quota.retry": "{time} 이후 다시 시도",
   "quota.plan": "요금제 {plan}",
@@ -1008,6 +1010,7 @@
   "blank.noExistingWorktrees": "기존 Worktree 없음",
   "blank.selectWorktree": "Worktree 선택",
   "blank.mainDirPill": "로컬 · {branch}",
+  "blank.mainDirOnlyPill": "메인 디렉터리",
   "blank.quickChatPill": "빠른 대화",
   "picker.selectWorktree": "기존 Worktree",
   "toast.noExistingWorktree": "먼저 기존 Worktree를 선택하세요",
@@ -1028,6 +1031,7 @@
   "newWorktree.modeWorktree": "새 Worktree",
   "newWorktree.modeMainRepo": "메인 디렉터리",
   "newWorktree.mainDirHint": "연결된 Worktree를 만들지 않고 메인 저장소의 {branch} 브랜치에서 직접 실행합니다.",
+  "newWorktree.mainDirNoBranchHint": "연결된 Worktree를 만들지 않고 메인 저장소에서 직접 실행합니다.",
   "reply.openedInMainRepo": "{model}을(를) {repo} 메인 디렉터리({branch})에 직접 연결했습니다.",
   "reply.startedQuickChat": "{model}(으)로 가벼운 대화를 시작했습니다(Git Worktree 없음).",
   "notify.completedTitle": "작업 완료",
@@ -2071,5 +2075,6 @@
   "settings.general.persistHistory": "채팅 기록 저장",
   "settings.general.persistHistoryDesc": "대화와 도구 기록을 로컬에 저장하며 저장 전에 높은 신뢰도의 비밀을 마스킹합니다.",
   "settings.general.clearHistory": "저장된 기록 지우기",
-  "toast.historyCleared": "저장된 채팅 기록을 지웠습니다."
+  "toast.historyCleared": "저장된 채팅 기록을 지웠습니다.",
+  "bots.apps.edit": "편집"
 }

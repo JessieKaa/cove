@@ -4,6 +4,18 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.43.0 (2026-12-18)
+
+Changes since `v0.42.1`.
+
+- feat(bots): support multiple custom MCP connectors per bot (#300)
+- fix(quota): support ZCode v2 credentials, team plans, and clearer status (#298)
+- fix(git): prefer current branch or jj bookmark over origin/HEAD (#297)
+- fix(pi): map ask_user_question Type something sentinel to inline Other input (#296)
+- fix(agent): extract command or code snippet for OpenCode Code Mode execute calls (#295)
+- test(bots,ui): eliminate async races in silent delivery and CLI probe tests (#290)
+- perf(remote,mobile): add thumbnail delivery, image dimensions, disk cache, and multipart uploads (#289)
+
 ## v0.42.1-fork (2026-12-17)
 
 Changes since `v0.42.1`.

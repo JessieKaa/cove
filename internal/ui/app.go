@@ -3671,10 +3671,12 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 	// Case 1: Main repository checkout or local folder directory (no new `git worktree add`).
 	if effectiveMode == NewSessionMainRepo {
 		mainBranch := ""
+		mainBase := ""
 		if !repo.NonGit {
-			mainBranch = repo.BaseBranch
-			if mainBranch == "" {
-				mainBranch = base
+			mainBranch = repo.mainDirBranch()
+			mainBase = repo.BaseBranch
+			if mainBase == "" {
+				mainBase = base
 			}
 		}
 		reply := &Message{
@@ -3686,7 +3688,7 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 			RepoID:       repo.ID,
 			Title:        title,
 			Branch:       mainBranch,
-			BaseBranch:   mainBranch,
+			BaseBranch:   mainBase,
 			WorktreePath: repo.Path,
 			Workspace:    WorkspaceMainRepo,
 			Provider:     model.Provider,
@@ -3704,7 +3706,7 @@ func (a *App) createThreadInTab(pane *ChatPane, tab *ChatTab) {
 			},
 		}
 		if th.IsDemo || a.Runner == nil {
-			if repo.NonGit {
+			if repo.NonGit || mainBranch == "" {
 				reply.Text = a.tf("reply.openedInFolder", map[string]any{
 					"folder": repo.Name,
 					"model":  displayLabel,
@@ -4042,6 +4044,11 @@ func (a *App) preferredBaseBranch(r Repo) string {
 			}
 		}
 	}
+	if base := strings.TrimSpace(r.BaseBranch); base != "" {
+		if len(branches) == 0 || slices.Contains(branches, base) {
+			return base
+		}
+	}
 	if len(branches) > 0 {
 		return branches[0]
 	}
@@ -4169,20 +4176,24 @@ func (a *App) submitNewWorktreeModal(repo Repo, openInTUI bool) {
 	// Direct Main Directory / Local Folder session: attach to repo.Path without creating a worktree.
 	if targetMode == 1 {
 		mainBranch := ""
+		mainBase := ""
 		title := repo.Name
 		if !repo.NonGit {
-			mainBranch = repo.BaseBranch
-			if mainBranch == "" {
-				mainBranch = baseBranch
+			mainBranch = repo.mainDirBranch()
+			mainBase = repo.BaseBranch
+			if mainBase == "" {
+				mainBase = baseBranch
 			}
-			title = mainBranch
+			if mainBranch != "" {
+				title = mainBranch
+			}
 		}
 		th := &Thread{
 			ID:           a.nextID("th"),
 			RepoID:       repo.ID,
 			Title:        title,
 			Branch:       mainBranch,
-			BaseBranch:   mainBranch,
+			BaseBranch:   mainBase,
 			WorktreePath: repo.Path,
 			Workspace:    WorkspaceMainRepo,
 			Provider:     prov,

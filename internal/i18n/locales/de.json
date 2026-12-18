@@ -131,6 +131,8 @@
   "quota.refresh": "Nutzung aktualisieren",
   "quota.loading": "Nutzung wird abgefragt…",
   "quota.unavailable": "Nutzung nicht verfügbar",
+  "quota.keychainLocked": "Zugangsdaten im System-Schlüsselbund",
+  "quota.noPlan": "Kein aktiver Coding Plan",
   "quota.failed": "Nutzung konnte nicht aktualisiert werden",
   "quota.retry": "Nach {time} erneut versuchen",
   "quota.plan": "Tarif {plan}",
@@ -1008,6 +1010,7 @@
   "blank.noExistingWorktrees": "Keine bestehenden Worktrees",
   "blank.selectWorktree": "Worktree wählen",
   "blank.mainDirPill": "Lokal · {branch}",
+  "blank.mainDirOnlyPill": "Hauptverzeichnis",
   "blank.quickChatPill": "Schnellchat",
   "picker.selectWorktree": "Bestehendes Worktree",
   "toast.noExistingWorktree": "Bitte zuerst ein bestehendes Worktree auswählen",
@@ -1028,6 +1031,7 @@
   "newWorktree.modeWorktree": "Neues Worktree",
   "newWorktree.modeMainRepo": "Hauptverzeichnis",
   "newWorktree.mainDirHint": "Läuft direkt im Haupt-Repository auf Branch {branch}, ohne ein verknüpftes Worktree zu erstellen.",
+  "newWorktree.mainDirNoBranchHint": "Läuft direkt im Haupt-Repository, ohne ein verknüpftes Worktree zu erstellen.",
   "reply.openedInMainRepo": "{model} direkt mit {repo} ({branch}) im Hauptverzeichnis verbunden.",
   "reply.startedQuickChat": "Leichtgewichtiger Chat mit {model} gestartet (ohne Git-Worktree).",
   "notify.completedTitle": "Aufgabe abgeschlossen",
@@ -2071,5 +2075,6 @@
   "settings.general.persistHistory": "Chatverlauf speichern",
   "settings.general.persistHistoryDesc": "Speichert Konversationen und Werkzeugverlauf lokal mit Schwärzung vertraulicher Daten.",
   "settings.general.clearHistory": "Gespeicherten Verlauf löschen",
-  "toast.historyCleared": "Gespeicherter Chatverlauf gelöscht."
+  "toast.historyCleared": "Gespeicherter Chatverlauf gelöscht.",
+  "bots.apps.edit": "Bearbeiten"
 }

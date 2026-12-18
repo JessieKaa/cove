@@ -131,6 +131,8 @@
   "quota.refresh": "重新整理額度",
   "quota.loading": "正在查詢額度…",
   "quota.unavailable": "目前無可用額度",
+  "quota.keychainLocked": "憑證存於系統鑰匙圈，無法讀取",
+  "quota.noPlan": "無可用 Coding Plan 方案",
   "quota.failed": "無法重新整理額度",
   "quota.retry": "{time} 後可重試",
   "quota.plan": "方案 {plan}",
@@ -1008,6 +1010,7 @@
   "blank.noExistingWorktrees": "尚無現有 Worktree",
   "blank.selectWorktree": "選擇 Worktree",
   "blank.mainDirPill": "主目錄 · {branch}",
+  "blank.mainDirOnlyPill": "主目錄",
   "blank.quickChatPill": "輕量對話",
   "picker.selectWorktree": "選擇現有 Worktree",
   "toast.noExistingWorktree": "請先選擇一個現有的 Worktree",
@@ -1028,6 +1031,7 @@
   "newWorktree.modeWorktree": "新建 Worktree",
   "newWorktree.modeMainRepo": "主目錄",
   "newWorktree.mainDirHint": "直接在主儲存庫目前分支（{branch}）執行，不會建立額外 Worktree。",
+  "newWorktree.mainDirNoBranchHint": "直接在主儲存庫目錄執行，不會建立額外 Worktree。",
   "reply.openedInMainRepo": "已將 {model} 直接連線至 {repo} 主目錄（{branch}）。",
   "reply.startedQuickChat": "已使用 {model} 開啟輕量對話（未綁定 Git Worktree）。",
   "notify.completedTitle": "任務已完成",
@@ -2071,5 +2075,6 @@
   "settings.general.persistHistory": "儲存會話歷史",
   "settings.general.persistHistoryDesc": "在本機儲存會話與工具歷史，並在寫入前遮罩高信賴度祕密。",
   "settings.general.clearHistory": "清除已儲存歷史",
-  "toast.historyCleared": "已清除儲存的會話歷史。"
+  "toast.historyCleared": "已清除儲存的會話歷史。",
+  "bots.apps.edit": "編輯"
 }
