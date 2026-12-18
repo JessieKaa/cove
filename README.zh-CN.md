@@ -210,7 +210,7 @@ cove serve --print-launchd
 
 添加 `--no-tailscale` 可仅广播局域网地址；配置 `--apns-key`、`--apns-key-id` 与 `--apns-team-id` 可启用 iOS APNs 原生推送通知。
 
-无界面服务端可通过 `cove serve --proc-stats`（或 `COVE_PROC_STATS=1`）启用 Linux 进程资源探针；用 `--proc-stats-interval-ms` 或 `COVE_PROC_STATS_INTERVAL_MS` 调整采样间隔（默认 5000 ms，最小 1000 ms）。
+无界面服务端可通过 `cove serve --proc-stats`（或 `COVE_PROC_STATS=1`）启用 Linux 进程资源探针；用 `--proc-stats-interval-ms` 或 `COVE_PROC_STATS_INTERVAL_MS` 调整采样间隔（默认 5000 ms，最小 1000 ms）。本地开发可使用 `./scripts/dev-procstats.sh` 重新构建并重启 GUI 与无界面服务端（自动启用探针），用 `./scripts/dev-procstats.sh --stop` 停止。
 
 ## 快捷键
 

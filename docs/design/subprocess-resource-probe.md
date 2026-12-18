@@ -42,6 +42,13 @@ The standalone headless daemon can run its own collector:
   (manual mode) for an always-on server-side probe. An explicit `--proc-stats`
   flag still enables the server collector in that mode.
 
+For local development, `scripts/dev-procstats.sh` builds both the GUI and
+`cove-serve`, stops the previous dev process pair, and starts the server with
+`--proc-stats` followed by the GUI with `COVE_PROC_STATS=1` (and the same
+sampling interval). Logs/PIDs live under `$XDG_RUNTIME_DIR/cove-dev-procstats-<uid>`
+or `COVE_DEV_RUNTIME_DIR`; use `--stop` to stop them. Probe collection remains
+Linux-only.
+
 Non-Linux platforms currently return `platform_unsupported`. Terminal final
 samples do not contain rusage. Short helper/model/auth commands are not
 systematically tracked. No arguments, environment variables, or file contents
