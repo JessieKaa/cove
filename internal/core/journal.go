@@ -60,6 +60,9 @@ type JournalAction struct {
 }
 
 func newJournalRun(req agent.RunRequest, started time.Time) *config.SavedAgentRun {
+	// A replay record must not retain the live run's hook capability.
+	req.HookURL = ""
+	req.HookToken = ""
 	data, _ := json.Marshal(req)
 	return &config.SavedAgentRun{ID: randomHex(16), StartedAt: started, Request: data}
 }

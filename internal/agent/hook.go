@@ -126,7 +126,12 @@ func (s *HookServer) Close() error {
 	}
 	s.mu.Lock()
 	for id, ch := range s.pending {
-		close(ch)
+		// Send a denial rather than closing the channel: ResolveApproval may
+		// already have removed a waiter and be concurrently delivering to it.
+		select {
+		case ch <- false:
+		default:
+		}
 		delete(s.pending, id)
 	}
 	s.mu.Unlock()

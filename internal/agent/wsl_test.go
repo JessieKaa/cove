@@ -205,7 +205,7 @@ func TestWSLACPFileLinkAndEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(cmd.Env, "WSLENV=MOCK_HOME/p:COVE_HOOK_URL:COVE_THREAD_ID:OPENCODE_PERMISSION") || !slices.Contains(cmd.Env, "OPENCODE_PERMISSION="+openCodeAllowAllPermission) {
+	if !slices.Contains(cmd.Env, "WSLENV=MOCK_HOME/p:COVE_HOOK_URL:COVE_HOOK_TOKEN:COVE_THREAD_ID:OPENCODE_PERMISSION") || !slices.Contains(cmd.Env, "OPENCODE_PERMISSION="+openCodeAllowAllPermission) {
 		t.Fatal("CLI launch did not forward the OpenCode settings to WSL")
 	}
 }

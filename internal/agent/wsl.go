@@ -127,10 +127,10 @@ func parseWSLCLIs(launcher, output string) map[Provider]CLIStatus {
 func wslEnv(current string, overrides []string) string {
 	// Export Cove's per-process overrides through WSLENV without putting their
 	// values in argv. Preserve the user's mappings for unrelated variables.
-	names := []string{"COVE_HOOK_URL", "COVE_THREAD_ID"}
+	names := []string{"COVE_HOOK_URL", "COVE_HOOK_TOKEN", "COVE_THREAD_ID"}
 	for _, entry := range overrides {
 		name, _, _ := strings.Cut(entry, "=")
-		if name != "" {
+		if name != "" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}
