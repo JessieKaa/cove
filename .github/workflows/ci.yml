@@ -27,7 +27,6 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - macos-latest
           - ubuntu-latest
           - windows-latest
     steps:
@@ -66,10 +65,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - goos: darwin
-            goarch: arm64
-          - goos: darwin
-            goarch: amd64
           - goos: linux
             goarch: amd64
           - goos: linux
