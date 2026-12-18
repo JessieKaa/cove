@@ -226,3 +226,135 @@ func TestSessionImportTUIMissingDir(t *testing.T) {
 		t.Fatal("TUI failed to reuse selected directory")
 	}
 }
+
+func TestFilterHistorySessions(t *testing.T) {
+	now := time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)
+	sessions := []agent.LocalSession{
+		{ID: "a", Title: "Refactor workspace layout", Dir: "/src/cove", Updated: now.Add(-2 * time.Hour)},
+		{ID: "b", Title: "Debug git worktree", Dir: "/src/other", Updated: now.Add(-10 * 24 * time.Hour)},
+		{ID: "c", Title: "Undated notes", Updated: time.Time{}},
+	}
+	if got := filterHistorySessions(sessions, "", 0, now); len(got) != 3 {
+		t.Fatalf("unfiltered = %v", got)
+	}
+	if got := filterHistorySessions(sessions, "  COVE ", 0, now); len(got) != 1 || got[0].ID != "a" {
+		t.Fatalf("folder match = %v", got)
+	}
+	if got := filterHistorySessions(sessions, "git   worktree", 0, now); len(got) != 1 || got[0].ID != "b" {
+		t.Fatalf("multi-token match = %v", got)
+	}
+	if got := filterHistorySessions(sessions, "", 7, now); len(got) != 1 || got[0].ID != "a" {
+		t.Fatalf("recent window = %v", got)
+	}
+	if got := filterHistorySessions(sessions, "git", 7, now); len(got) != 0 {
+		t.Fatalf("combined filter = %v", got)
+	}
+	if got := filterHistorySessions(sessions, "beta planning", 0, now); len(got) != 0 {
+		t.Fatalf("unmatched query = %v", got)
+	}
+}
+
+func TestSessionImportSearchAndDateFilter(t *testing.T) {
+	for _, tc := range []struct {
+		name, locale string
+		dark         bool
+	}{
+		{"light-en", "en", false},
+		{"dark-zh", "zh-Hans", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			t.Setenv("CODEX_HOME", root)
+			sessionsDir := filepath.Join(root, "sessions")
+			if err := os.MkdirAll(sessionsDir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now()
+			fixtures := []struct {
+				id, title, cwd string
+				age            time.Duration
+			}{
+				{"mock-1", "Alpha planning", filepath.Join(root, "alpha"), time.Hour},
+				{"mock-2", "Beta planning", filepath.Join(root, "beta"), 10 * 24 * time.Hour},
+				{"mock-3", "Gamma review", filepath.Join(root, "gamma"), 2 * time.Hour},
+			}
+			for _, fx := range fixtures {
+				body := fmt.Sprintf(`{"type":"session_meta","payload":{"id":%q,"cwd":%q,"source":"cli"}}
+{"type":"event_msg","payload":{"type":"user_message","message":%q}}
+{"type":"event_msg","payload":{"type":"agent_message","message":"Answer"}}`, fx.id, fx.cwd, fx.title)
+				path := filepath.Join(sessionsDir, fx.id+".jsonl")
+				if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+					t.Fatal(err)
+				}
+				stamp := now.Add(-fx.age)
+				if err := os.Chtimes(path, stamp, stamp); err != nil {
+					t.Fatal(err)
+				}
+			}
+			a, tester := newHeadlessApp(tc.dark, tc.locale)
+			t.Cleanup(a.Close)
+			a.PrefsPath = filepath.Join(root, "prefs.json")
+			a.clearDemoData()
+			a.CLIStatus = map[agent.Provider]agent.CLIStatus{agent.ProviderCodex: {Installed: true}}
+			a.listSessions = agent.ListLocalSessions
+			click := func(label string) {
+				t.Helper()
+				if err := tester.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tester.Advance(270 * time.Millisecond)
+			}
+			shot := func(name string) {
+				if dir := os.Getenv("COVE_SCREENSHOT_DIR"); dir != "" {
+					savePNG(t, filepath.Join(dir, "import-filter-"+name+"-"+tc.name+".png"), tester.Image())
+				}
+			}
+			a.Sync()
+			tester.Frame()
+			a.startHistoryImport(ProviderCodex, true)
+			frameUntil(t, tester, "offer import", func() bool { return tester.HasText(a.t("history.all")) })
+			tester.Advance(270 * time.Millisecond)
+			click(a.t("history.choose"))
+			for _, fx := range fixtures {
+				if !tester.HasText(fx.title) {
+					t.Fatalf("missing %q before filtering", fx.title)
+				}
+			}
+			click(a.t("history.search"))
+			tester.Type("beta")
+			tester.Frame()
+			if !tester.HasText("Beta planning") || tester.HasText("Alpha planning") || tester.HasText("Gamma review") {
+				t.Fatalf("search kept wrong rows: %v", tester.Texts())
+			}
+			click(a.t("history.rangeWeek"))
+			if !tester.HasText(a.t("history.noMatches")) || tester.HasText("Beta planning") {
+				t.Fatalf("combined filter kept wrong rows: %v", tester.Texts())
+			}
+			shot("empty")
+			click("Clear search")
+			if tester.HasText("Beta planning") || !tester.HasText("Alpha planning") || !tester.HasText("Gamma review") {
+				t.Fatalf("date window kept wrong rows: %v", tester.Texts())
+			}
+			shot("week")
+			click(a.t("history.rangeAll"))
+			if !tester.HasText("Beta planning") {
+				t.Fatalf("all-time range hid rows: %v", tester.Texts())
+			}
+			click(a.t("history.rangeWeek"))
+			if tester.HasText("Beta planning") || !tester.HasText("Gamma review") {
+				t.Fatalf("week range kept wrong rows: %v", tester.Texts())
+			}
+			click("Gamma review")
+			if !tester.HasText(a.tf("onboarding.selectedCount", map[string]any{"count": 1})) {
+				t.Fatal("missing selection count")
+			}
+			shot("selected")
+			click(a.t("history.selected"))
+			frameUntil(t, tester, "import selected", func() bool { return len(a.Threads) == 1 })
+			th := a.Threads[0]
+			if th.Title != "Gamma review" || th.SessionID != "mock-3" || len(th.Messages) != 2 {
+				t.Fatalf("imported wrong session %#v", th)
+			}
+		})
+	}
+}

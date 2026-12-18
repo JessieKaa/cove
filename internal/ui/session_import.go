@@ -4,10 +4,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"cove/internal/agent"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 type historyImport struct {
@@ -16,6 +18,57 @@ type historyImport struct {
 	busy, choosing bool
 	sessions       []agent.LocalSession
 	selected       map[string]bool
+	query          *ui.Signal[string]
+	dateRange      *ui.Signal[int]
+}
+
+// historyDateWindows are the picker's date presets in days; 0 keeps every date.
+var historyDateWindows = []int{0, 7, 30}
+
+// ensureHistoryFilters lazily creates the picker's search and date signals so
+// zero-value historyImport states (and restored tests) need no constructor.
+func ensureHistoryFilters(h *historyImport) (*ui.Signal[string], *ui.Signal[int]) {
+	if h.query == nil {
+		h.query = ui.NewSignal("")
+	}
+	if h.dateRange == nil {
+		h.dateRange = ui.NewSignal(0)
+	}
+	return h.query, h.dateRange
+}
+
+// filterHistorySessions narrows the visible picker rows without touching the
+// pending import set, so filtering never changes what "Import all" would take.
+func filterHistorySessions(sessions []agent.LocalSession, query string, windowDays int, now time.Time) []agent.LocalSession {
+	tokens := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
+	if len(tokens) == 0 && windowDays <= 0 {
+		return sessions
+	}
+	var cutoff time.Time
+	if windowDays > 0 {
+		cutoff = now.Add(-time.Duration(windowDays) * 24 * time.Hour)
+	}
+	out := make([]agent.LocalSession, 0, len(sessions))
+	for _, s := range sessions {
+		if windowDays > 0 && (s.Updated.IsZero() || s.Updated.Before(cutoff)) {
+			continue
+		}
+		if len(tokens) > 0 {
+			hay := strings.ToLower(s.Title + "\n" + s.Dir)
+			matched := true
+			for _, tok := range tokens {
+				if !strings.Contains(hay, tok) {
+					matched = false
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 func (a *App) offerHistory(p Provider) {
