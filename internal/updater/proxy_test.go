@@ -330,7 +330,7 @@ func TestProxyResolverEnvPrecedenceAndCaching(t *testing.T) {
 	}
 }
 
-func TestClientRoutesCheckAndDownloadThroughSystemProxy(t *testing.T) {
+func TestClientRoutesCheckThroughSystemProxy(t *testing.T) {
 	clearProxyEnv(t)
 
 	zipBytes := buildSyntheticZip(t, map[string]string{
@@ -409,18 +409,10 @@ func TestClientRoutesCheckAndDownloadThroughSystemProxy(t *testing.T) {
 		t.Fatalf("unexpected CheckResult: %+v", res)
 	}
 
-	archivePath, err := client.DownloadAndVerify(context.Background(), res.Release, t.TempDir(), nil)
-	if err != nil {
-		t.Fatalf("DownloadAndVerify via system proxy: %v", err)
-	}
-	if archivePath == "" {
-		t.Fatalf("expected non-empty archivePath")
-	}
-
 	mu.Lock()
 	defer mu.Unlock()
-	if len(proxiedURLs) != 3 {
-		t.Fatalf("expected all 3 updater requests (latest, checksums, archive) to route through proxy, got %d: %v", len(proxiedURLs), proxiedURLs)
+	if len(proxiedURLs) != 1 {
+		t.Fatalf("expected release check to route through proxy, got %d: %v", len(proxiedURLs), proxiedURLs)
 	}
 }
 

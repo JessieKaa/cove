@@ -4,6 +4,7 @@
 package updater
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -16,11 +17,11 @@ type semver struct {
 	valid bool
 }
 
+var semverPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
+
 func parseSemver(raw string) semver {
-	s := strings.TrimSpace(raw)
-	s = strings.TrimPrefix(s, "v")
-	s = strings.TrimPrefix(s, "V")
-	if s == "" {
+	s := strings.TrimPrefix(raw, "v")
+	if !semverPattern.MatchString(s) {
 		return semver{}
 	}
 	// Strip optional build metadata (+...).
@@ -30,8 +31,11 @@ func parseSemver(raw string) semver {
 	var pre []string
 	if idx := strings.IndexByte(s, '-'); idx >= 0 {
 		preStr := s[idx+1:]
-		if preStr != "" {
-			pre = strings.Split(preStr, ".")
+		pre = strings.Split(preStr, ".")
+		for _, id := range pre {
+			if len(id) > 1 && id[0] == '0' && numericIdentifier(id) {
+				return semver{}
+			}
 		}
 		s = s[:idx]
 	}
@@ -82,19 +86,6 @@ func CompareVersions(a, b string) int {
 		return cmpInt(va.patch, vb.patch)
 	}
 	// Release without prerelease tag is newer than a prerelease of the same version.
-	// A -fork build is a distribution fork of the same upstream version and sorts
-	// after the upstream final release while remaining below the next version.
-	forkA := len(va.pre) == 1 && va.pre[0] == "fork"
-	forkB := len(vb.pre) == 1 && vb.pre[0] == "fork"
-	if forkA || forkB {
-		if forkA && forkB {
-			return 0
-		}
-		if forkA {
-			return 1
-		}
-		return -1
-	}
 	if len(va.pre) == 0 && len(vb.pre) == 0 {
 		return 0
 	}
@@ -106,16 +97,19 @@ func CompareVersions(a, b string) int {
 	}
 	n := min(len(va.pre), len(vb.pre))
 	for i := 0; i < n; i++ {
-		ai, aErr := strconv.Atoi(va.pre[i])
-		bi, bErr := strconv.Atoi(vb.pre[i])
+		a, b := va.pre[i], vb.pre[i]
+		an, bn := numericIdentifier(a), numericIdentifier(b)
 		switch {
-		case aErr == nil && bErr == nil:
-			if ai != bi {
-				return cmpInt(ai, bi)
+		case an && bn:
+			if len(a) != len(b) {
+				return cmpInt(len(a), len(b))
 			}
-		case aErr == nil && bErr != nil:
+			if c := strings.Compare(a, b); c != 0 {
+				return c
+			}
+		case an && !bn:
 			return -1
-		case aErr != nil && bErr == nil:
+		case !an && bn:
 			return 1
 		default:
 			if c := strings.Compare(va.pre[i], vb.pre[i]); c != 0 {
@@ -124,6 +118,15 @@ func CompareVersions(a, b string) int {
 		}
 	}
 	return cmpInt(len(va.pre), len(vb.pre))
+}
+
+func numericIdentifier(s string) bool {
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // IsDevVersion reports whether v is a local unversioned development build.

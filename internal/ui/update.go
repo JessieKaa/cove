@@ -149,7 +149,9 @@ func (a *App) CheckForUpdates(manual bool) {
 // release archive in a background goroutine with live progress reporting.
 func (a *App) StartUpdateDownload() {
 	rel := a.Update.Release
-	if rel == nil || rel.AssetURL == "" {
+	if rel == nil || strings.TrimSpace(rel.AssetURL) == "" || strings.TrimSpace(rel.ChecksumURL) == "" {
+		a.Update.Phase = UpdateError
+		a.Update.ErrorMsg = "Missing update asset or checksum asset"
 		return
 	}
 	if a.Update.Phase == UpdateDownloading || a.Update.Phase == UpdateVerifying {
@@ -175,7 +177,12 @@ func (a *App) StartUpdateDownload() {
 	go func() {
 		cacheRoot, err := os.UserCacheDir()
 		if err != nil || cacheRoot == "" {
-			cacheRoot = os.TempDir()
+			a.runOnUI(func() {
+				a.Update.cancel = nil
+				a.Update.Phase = UpdateError
+				a.Update.ErrorMsg = "Cannot locate private update cache"
+			})
+			return
 		}
 		destDir := filepath.Join(cacheRoot, "cove", "updates")
 
