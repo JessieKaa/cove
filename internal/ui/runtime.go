@@ -1649,6 +1649,9 @@ func (a *App) applyAgentEventWithBaseline(th *Thread, msg *Message, ev agent.Eve
 			Note:           ev.ApprovalNote,
 			Params:         params,
 			Options:        ev.ApprovalOptions,
+			ToolInput:      append([]byte(nil), ev.ToolInput...),
+			InputDigest:    ev.InputDigest,
+			InputUnparsed:  ev.InputUnparsed || len(ev.ToolInput) == 0,
 			State:          ApprovalPending,
 		})
 		a.pendingToast = i18n.Tf(a.currentLocaleTag(), "toast.hookWaiting", map[string]any{"title": th.displayTitle()})
@@ -2447,9 +2450,6 @@ func (a *App) handleHookEvent(ev agent.HookEvent) {
 			return
 		}
 		if th == nil {
-			th = a.activeThread()
-		}
-		if th == nil {
 			resolveDeny()
 			return
 		}
@@ -2457,38 +2457,10 @@ func (a *App) handleHookEvent(ev agent.HookEvent) {
 
 		switch strings.ToLower(ev.EventName) {
 		case "pretooluse":
-			headline := ev.Command
-			if headline == "" {
-				headline = "Tool · " + ev.ToolName
-			} else {
-				headline = "Run " + headline
-			}
-			th.Status = StatusWaiting
-			th.touchActivity()
-			th.Messages = append(th.Messages, &Message{
-				ID:   a.nextID("msg-hook"),
-				Text: i18n.T(locale, "reply.hookPushPrompt"),
-				Approvals: []*ApprovalCard{{
-					ID:             a.nextID("ap"),
-					HookApprovalID: ev.ApprovalID,
-					Risk:           "high",
-					Headline:       headline,
-					Note:           i18n.T(locale, "reply.hookPushNote"),
-					Params: []ApprovalParam{
-						{Key: "Worktree", Value: th.WorktreePath},
-						{Key: "Branch", Value: th.Branch},
-						{Key: "Hook", Value: ev.EventName + " · " + ev.ToolName},
-					},
-					State: ApprovalPending,
-				}},
-			})
-			a.pendingToast = i18n.Tf(locale, "toast.hookWaiting", map[string]any{"title": th.displayTitle()})
-			if a.NotifyApproval {
-				a.notifyThreadApproval(th, ev.ApprovalID, headline, ev.Message, nil)
-			}
-			a.markThreadUnreadAuto(th, true, false)
-			a.publishRemoteEvent("approval.requested", map[string]string{"thread_id": th.ID, "id": ev.ApprovalID})
-			a.syncThreadTurn(th)
+			// The legacy HookEvent carries no authoritative input. Do not permit
+			// approval until WP1 supplies and binds the complete input and digest.
+			resolveDeny()
+			return
 
 		case "stop":
 			// The stream runner owns completion while it still has a live turn.

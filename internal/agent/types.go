@@ -233,6 +233,9 @@ type Event struct {
 	QuestionRequest  QuestionResponder
 	Usage            *UsageStats
 	ApprovalID       string
+	ToolInput        json.RawMessage `json:",omitempty"`
+	InputDigest      string          `json:",omitempty"`
+	InputUnparsed    bool            `json:",omitempty"`
 	ApprovalHeadline string
 	ApprovalRisk     string // "high", "medium", "low"
 	ApprovalNote     string

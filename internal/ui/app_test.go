@@ -221,8 +221,8 @@ func TestSwitchToLongChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Key(ui.Cmd, ui.KeyEnter)
-	if approval.State != ApprovalApproved {
-		t.Fatal("approval shortcut stopped working when its message left the viewport")
+	if approval.State != ApprovalPending {
+		t.Fatal("offscreen approval was approved by a global shortcut")
 	}
 }
 
@@ -3426,8 +3426,12 @@ func (r *mockInteractiveApprovalRunner) Start(ctx context.Context, req agent.Run
 			ToolLabel:  "run_command gh pr create --repo demo/repo",
 			ToolDetail: `{"CommandLine":"gh pr create --repo demo/repo"}`,
 		})
+		input := []byte(`{"command":"gh pr create --repo demo/repo"}`)
+		digest, _ := agent.ApprovalInputDigest(input)
 		onEvent(agent.Event{
 			Kind:             agent.EventApproval,
+			ToolInput:        input,
+			InputDigest:      digest,
 			ToolID:           "call-pr-1",
 			ApprovalID:       "acp-ap-1",
 			ApprovalRisk:     "high",
