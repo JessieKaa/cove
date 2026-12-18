@@ -527,7 +527,7 @@
   "commit.pushToggle": "Hacer push a origin tras el commit",
   "commit.onlyCommit": "Solo commit",
   "commit.commitAndPush": "Commit y Push",
-  "newWorktree.title": "Nuevo Worktree",
+  "newWorktree.title": "Nueva sesión",
   "newWorktree.branchLabel": "Nombre de rama (opcional)",
   "newWorktree.branchPlaceholder": "Déjalo vacío para nombre automático (p. ej. feat/swift-harbor)",
   "newWorktree.baseBranchLabel": "Rama base",

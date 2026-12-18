@@ -2322,7 +2322,10 @@ func TestRepoNewWorktreeModalAndNavHistory(t *testing.T) {
 		t.Fatalf("expected NewWorktree modal open for repo-2, got %+v", app.NewWorktree)
 	}
 
-	// Open the base branch dropdown and pick release/v2.
+	// Switch to New Worktree mode, then open the base branch dropdown and pick release/v2.
+	if err := tester.Click("新建 Worktree"); err != nil {
+		t.Fatalf("switch to New Worktree mode: %v", err)
+	}
 	if err := tester.Click("基准分支 main"); err != nil {
 		t.Fatalf("open base branch dropdown: %v", err)
 	}
@@ -2663,6 +2666,9 @@ func TestStandaloneNewWorktreeCreatesAtConfiguredPathAndDefersTUI(t *testing.T) 
 	tester.SetLocale("zh-Hans")
 	if err := tester.Click("在 org/sample-repo 新建 Worktree"); err != nil {
 		t.Fatalf("open new worktree modal: %v", err)
+	}
+	if err := tester.Click("新建 Worktree"); err != nil {
+		t.Fatalf("switch to New Worktree mode: %v", err)
 	}
 	if err := tester.Click("以终端方式打开"); err != nil {
 		t.Fatalf("submit modal with TUI: %v", err)
@@ -3362,6 +3368,9 @@ func TestNewWorktreeDropdownSearchInputsWork(t *testing.T) {
 		t.Fatalf("open New Worktree modal: %v", err)
 	}
 	tester.Advance(260 * time.Millisecond)
+	if err := tester.Click("新建 Worktree"); err != nil {
+		t.Fatalf("switch to New Worktree mode: %v", err)
+	}
 
 	// 1. Open Base Branch dropdown and type into its search input.
 	if err := tester.Click("基准分支 main"); err != nil {
@@ -3586,6 +3595,9 @@ func TestRemembersLastSelectedBranchAndModelAcrossModalBlankTabAndRestart(t *tes
 		t.Fatalf("open New Worktree modal: %v", err)
 	}
 	tester.Advance(260 * time.Millisecond)
+	if err := tester.Click("新建 Worktree"); err != nil {
+		t.Fatalf("switch to New Worktree mode: %v", err)
+	}
 	if err := tester.Click("基准分支 main"); err != nil {
 		t.Fatalf("open base branch dropdown: %v", err)
 	}
@@ -5444,6 +5456,9 @@ func TestPermissionModeMemoryPersistsAcrossNewTabsWorktreesAndRestart(t *testing
 	//    for the selected provider (Antigravity -> accept-edits) instead of resetting to auto.
 	if err := tester.Click("在 acme/api-server 新建 Worktree"); err != nil {
 		t.Fatalf("open new worktree modal: %v", err)
+	}
+	if err := tester.Click("新建 Worktree"); err != nil {
+		t.Fatalf("switch to New Worktree mode: %v", err)
 	}
 	if err := tester.Click("以对话方式打开"); err != nil {
 		t.Fatalf("submit new worktree modal: %v", err)

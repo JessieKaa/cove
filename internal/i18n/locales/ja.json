@@ -527,7 +527,7 @@
   "commit.pushToggle": "コミット後に origin へプッシュ",
   "commit.onlyCommit": "コミットのみ",
   "commit.commitAndPush": "コミットしてプッシュ",
-  "newWorktree.title": "新しい Worktree",
+  "newWorktree.title": "新しいセッション",
   "newWorktree.branchLabel": "ブランチ名（任意）",
   "newWorktree.branchPlaceholder": "空欄で自動生成（例: feat/swift-harbor）",
   "newWorktree.baseBranchLabel": "ベースブランチ",

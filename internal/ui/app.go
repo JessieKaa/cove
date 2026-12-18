@@ -4108,10 +4108,8 @@ func (a *App) openNewWorktreeModal(repo Repo) {
 	a.SimplePicker.Open = false
 
 	base := ""
-	targetMode := 0
-	if repo.NonGit {
-		targetMode = 1
-	} else {
+	targetMode := 1 // Sidebar "+" defaults to a Main Directory session.
+	if !repo.NonGit {
 		base = a.preferredBaseBranch(repo)
 	}
 	prov := a.preferredAgent(a.selectableAgents()).Provider

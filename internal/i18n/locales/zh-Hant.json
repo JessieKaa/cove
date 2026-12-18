@@ -527,7 +527,7 @@
   "commit.pushToggle": "提交後自動推送到遠端",
   "commit.onlyCommit": "僅提交",
   "commit.commitAndPush": "提交並推送",
-  "newWorktree.title": "新增 Worktree",
+  "newWorktree.title": "新開會話",
   "newWorktree.branchLabel": "分支名稱（選填）",
   "newWorktree.branchPlaceholder": "留空自動產生代號（如 feat/swift-harbor）",
   "newWorktree.baseBranchLabel": "基準分支",

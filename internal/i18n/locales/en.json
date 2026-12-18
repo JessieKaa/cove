@@ -527,7 +527,7 @@
   "commit.pushToggle": "Push to origin after commit",
   "commit.onlyCommit": "Commit",
   "commit.commitAndPush": "Commit & Push",
-  "newWorktree.title": "New Worktree",
+  "newWorktree.title": "New Session",
   "newWorktree.branchLabel": "Branch name (optional)",
   "newWorktree.branchPlaceholder": "Leave blank for auto codename (e.g. feat/swift-harbor)",
   "newWorktree.baseBranchLabel": "Base branch",

@@ -758,7 +758,13 @@ func TestSidebarWorktreeAndRepoRowFullHitArea(t *testing.T) {
 		t.Fatalf("clicking '+' button must not collapse repo-1")
 	}
 	if !app.NewWorktree.Open {
-		t.Fatalf("expected New Worktree modal open after clicking '+' button")
+		t.Fatalf("expected New Session modal open after clicking '+' button")
+	}
+	if app.NewWorktree.TargetMode != 1 {
+		t.Fatalf("expected '+' modal to default to Main Directory, got TargetMode=%d", app.NewWorktree.TargetMode)
+	}
+	if !tester.HasText("New Session") {
+		t.Fatalf("expected modal title to be New Session")
 	}
 }
 
