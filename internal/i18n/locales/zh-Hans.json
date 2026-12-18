@@ -845,6 +845,8 @@
   "settings.appearance.subtitle": "控制 Cove 在本设备上的视觉表现。",
   "settings.appearance.smoothScrolling": "平滑滚动",
   "settings.appearance.smoothScrollingDesc": "为滚轮滚动、自动跟随和跳转启用动画；关闭后立即滚动。系统“减少动态效果”仍优先。",
+  "settings.appearance.chatWheelScale": "对话滚轮速度",
+  "settings.appearance.chatWheelScaleDesc": "调整主对话消息列表中鼠标滚轮每格的滚动距离，触控板滚动不受影响。",
   "settings.appearance.theme": "主题",
   "settings.appearance.themeDesc": "跟随系统明暗外观，或手动指定一种。",
   "settings.appearance.themeLight": "浅色",

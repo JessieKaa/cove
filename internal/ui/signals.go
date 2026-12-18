@@ -64,6 +64,7 @@ type appSignals struct {
 	externalEditorCommand *ui.Signal[string]
 	themeSeg              *ui.Signal[int]
 	densitySeg            *ui.Signal[int]
+	chatWheelSeg          *ui.Signal[int]
 	backgroundRuns        *ui.Signal[bool]
 	persistHistory        *ui.Signal[bool]
 	preventSleep          *ui.Signal[bool]
@@ -167,6 +168,7 @@ func (a *App) ensureSignals() {
 	a.sig.externalEditorCommand = ui.NewSignal(a.ExternalEditor.Command)
 	a.sig.themeSeg = ui.NewSignal(themeModeToSegment(a.ThemeMode))
 	a.sig.densitySeg = ui.NewSignal(boolToInt(a.CompactDensity))
+	a.sig.chatWheelSeg = ui.NewSignal(chatWheelPresetIndex(a.ChatWheelScale))
 	a.sig.backgroundRuns = ui.NewSignal(a.BackgroundRuns)
 	a.sig.persistHistory = ui.NewSignal(a.PersistHistory)
 	a.sig.preventSleep = ui.NewSignal(a.PreventSleep)
@@ -587,6 +589,7 @@ func (a *App) syncScalarSignalsScope(syncAllMessages bool) {
 	setIfDiff(a.sig.externalEditorCommand, a.ExternalEditor.Command)
 	setIfDiff(a.sig.themeSeg, themeModeToSegment(a.ThemeMode))
 	setIfDiff(a.sig.densitySeg, boolToInt(a.CompactDensity))
+	setIfDiff(a.sig.chatWheelSeg, chatWheelPresetIndex(a.ChatWheelScale))
 	setIfDiff(a.sig.backgroundRuns, a.BackgroundRuns)
 	setIfDiff(a.sig.persistHistory, a.PersistHistory)
 	setIfDiff(a.sig.preventSleep, a.PreventSleep)

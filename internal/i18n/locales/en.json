@@ -845,6 +845,8 @@
   "settings.appearance.subtitle": "How Cove looks for you on this device.",
   "settings.appearance.smoothScrolling": "Smooth scrolling",
   "settings.appearance.smoothScrollingDesc": "Animate wheel scrolling, follow and jumps. When off, they scroll immediately; system Reduce Motion still takes priority.",
+  "settings.appearance.chatWheelScale": "Chat wheel speed",
+  "settings.appearance.chatWheelScaleDesc": "Scale how far one mouse-wheel notch scrolls the main conversation. Touchpad scrolling is unchanged.",
   "settings.appearance.theme": "Theme",
   "settings.appearance.themeDesc": "Match the system appearance or pick one.",
   "settings.appearance.themeLight": "Light",

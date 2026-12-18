@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -205,6 +206,7 @@ type App struct {
 	bots                   *botsUIState
 	BotsDir                string
 	SmoothScrolling        bool
+	ChatWheelScale         float64
 	TUIEnabled             bool
 	BotsResidentEnabled    bool
 	BotsMobilePushNeedsYou bool
@@ -342,6 +344,7 @@ func NewApp() *App {
 		DiffWidth:              410,
 		ShowDiff:               false,
 		SmoothScrolling:        true,
+		ChatWheelScale:         config.DefaultChatWheelScale,
 		TUIEnabled:             true,
 		BotsResidentEnabled:    true,
 		BotsMobilePushNeedsYou: true,
@@ -483,6 +486,8 @@ func (a *App) ApplyPreferences(path string, p config.Preferences) {
 	a.ExternalSyncOrcaPath = strings.TrimSpace(p.ExternalSyncOrcaPath)
 	a.ExternalSyncT3CodePath = strings.TrimSpace(p.ExternalSyncT3CodePath)
 	a.SmoothScrolling = p.SmoothScrollOn()
+	a.ChatWheelScale = config.ClampChatWheelScale(p.ChatWheelScale)
+	a.applyChatWheelScale()
 	a.TUIEnabled = p.TUIOn()
 	a.BotsResidentEnabled = p.BotsResidentOn()
 	a.BotsMobilePushNeedsYou = p.BotsMobilePushOn()
@@ -1458,6 +1463,7 @@ func (a *App) savePreferencesAfter(onSaved func(error)) {
 		ExternalSyncOrcaPath:        strings.TrimSpace(a.ExternalSyncOrcaPath),
 		ExternalSyncT3CodePath:      strings.TrimSpace(a.ExternalSyncT3CodePath),
 		SmoothScrolling:             boolPtr(a.SmoothScrolling),
+		ChatWheelScale:              config.ClampChatWheelScale(a.ChatWheelScale),
 		TUIEnabled:                  boolPtr(a.TUIEnabled),
 		BotsResidentEnabled:         boolPtr(a.BotsResidentEnabled),
 		BotsMobilePushNeedsYou:      boolPtr(a.BotsMobilePushNeedsYou),
@@ -1914,6 +1920,50 @@ func (a *App) AdjustFontSize(delta int) {
 // ResetFontSize restores the default appearance font size.
 func (a *App) ResetFontSize() {
 	a.SetFontSize(config.DefaultFontSize)
+}
+
+// chatWheelPresets are the discrete multipliers offered in Settings.
+var chatWheelPresets = []float64{0.5, 1, 1.5, 2, 3}
+
+// chatWheelPresetIndex returns the index of the preset nearest scale.
+func chatWheelPresetIndex(scale float64) int {
+	scale = config.ClampChatWheelScale(scale)
+	best, bestDist := 0, math.MaxFloat64
+	for i, p := range chatWheelPresets {
+		if d := math.Abs(p - scale); d < bestDist {
+			best, bestDist = i, d
+		}
+	}
+	return best
+}
+
+// EffectiveChatWheelScale returns the normalized main-chat wheel multiplier.
+func (a *App) EffectiveChatWheelScale() float32 {
+	return float32(config.ClampChatWheelScale(a.ChatWheelScale))
+}
+
+// applyChatWheelScale pushes the multiplier to already-mounted chat lists;
+// markChat alone does not rebuild the list under DynamicOn(hasMessages).
+func (a *App) applyChatWheelScale() {
+	scale := a.EffectiveChatWheelScale()
+	for _, pane := range a.Panes {
+		if pane != nil && pane.chatList != nil {
+			pane.chatList.WheelScale(scale)
+		}
+	}
+}
+
+// SetChatWheelScale updates the main-chat mouse-wheel multiplier and persists it.
+func (a *App) SetChatWheelScale(scale float64) {
+	clamped := config.ClampChatWheelScale(scale)
+	if a.ChatWheelScale == clamped {
+		return
+	}
+	a.ChatWheelScale = clamped
+	a.applyChatWheelScale()
+	a.savePreferences()
+	a.markSettings()
+	a.markChat()
 }
 
 // SetUIFont sets the primary interface font family ("" restores Cove's default).

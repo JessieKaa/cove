@@ -845,6 +845,8 @@
   "settings.appearance.subtitle": "이 기기에서의 Cove 시각 스타일을 설정합니다.",
   "settings.appearance.smoothScrolling": "부드러운 스크롤",
   "settings.appearance.smoothScrollingDesc": "휠 스크롤, 자동 따라가기 및 이동에 애니메이션을 적용합니다. 끄면 즉시 이동하며 시스템의 동작 줄이기 설정이 우선합니다.",
+  "settings.appearance.chatWheelScale": "채팅 휠 속도",
+  "settings.appearance.chatWheelScaleDesc": "기본 대화 목록에서 마우스 휠 한 칸당 스크롤 거리를 조절합니다. 트랙패드 스크롤에는 영향을 주지 않습니다.",
   "settings.appearance.theme": "테마",
   "settings.appearance.themeDesc": "시스템 테마를 따르거나 직접 선택합니다.",
   "settings.appearance.themeLight": "라이트",

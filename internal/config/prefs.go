@@ -5,6 +5,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -268,10 +269,11 @@ type Preferences struct {
 	ExternalEditorConfig *EditorConfig     `json:"external_editor_config,omitempty"`
 	ThemeMode            int               `json:"theme_mode,omitempty"` // 0 System, 1 Light, 2 Dark
 	CompactDensity       bool              `json:"compact_density,omitempty"`
-	DiffLayout           int               `json:"diff_layout,omitempty"` // 0 Unified, 1 Split
-	FontSize             int               `json:"font_size,omitempty"`   // base body size in DIPs
-	UIFont               string            `json:"ui_font,omitempty"`     // "" = default UI font stack
-	MonoFont             string            `json:"mono_font,omitempty"`   // "" = default monospace font stack
+	DiffLayout           int               `json:"diff_layout,omitempty"`      // 0 Unified, 1 Split
+	FontSize             int               `json:"font_size,omitempty"`        // base body size in DIPs
+	UIFont               string            `json:"ui_font,omitempty"`          // "" = default UI font stack
+	MonoFont             string            `json:"mono_font,omitempty"`        // "" = default monospace font stack
+	ChatWheelScale       float64           `json:"chat_wheel_scale,omitempty"` // mouse-wheel step multiplier for the main chat list
 	WorktreeRoot         string            `json:"worktree_root,omitempty"`
 	QuickChatDir         string            `json:"quick_chat_dir,omitempty"`
 	DefaultSessionMode   string            `json:"default_session_mode,omitempty"`
@@ -314,6 +316,29 @@ func (p Preferences) HistoryOn() bool { return p.PersistHistory == nil || *p.Per
 // SmoothScrollOn defaults to true for preferences saved before this setting existed.
 func (p Preferences) SmoothScrollOn() bool { return p.SmoothScrolling == nil || *p.SmoothScrolling }
 
+// Chat wheel scroll multiplier bounds and default.
+const (
+	DefaultChatWheelScale = 2.0
+	MinChatWheelScale     = 0.25
+	MaxChatWheelScale     = 4.0
+)
+
+// ClampChatWheelScale normalizes a persisted or requested main-chat wheel
+// multiplier into [MinChatWheelScale, MaxChatWheelScale], treating invalid or
+// non-positive values as DefaultChatWheelScale.
+func ClampChatWheelScale(scale float64) float64 {
+	if math.IsNaN(scale) || math.IsInf(scale, 0) || scale <= 0 {
+		return DefaultChatWheelScale
+	}
+	if scale < MinChatWheelScale {
+		return MinChatWheelScale
+	}
+	if scale > MaxChatWheelScale {
+		return MaxChatWheelScale
+	}
+	return scale
+}
+
 // TUIOn reports whether session interactive CLI mode is enabled (default true).
 func (p Preferences) TUIOn() bool {
 	return p.TUIEnabled == nil || *p.TUIEnabled
@@ -343,6 +368,7 @@ func DefaultPreferences() Preferences {
 		EnabledAgents:  []string{"claude", "codex", "antigravity", "opencode", "hermes", "zcode", "pi", "mimocode", "kimi", "dsh", "droid"},
 		WorkspaceName:  "Cove Workspace",
 		FontSize:       DefaultFontSize,
+		ChatWheelScale: DefaultChatWheelScale,
 		WorktreeRoot:   "~/.worktrees",
 		BaseBranch:     "main",
 		RunSetupScript: false,
@@ -404,6 +430,7 @@ func Load(path string) (Preferences, error) {
 		p.HookPort = def.HookPort
 	}
 	p.FontSize = ClampFontSize(p.FontSize)
+	p.ChatWheelScale = ClampChatWheelScale(p.ChatWheelScale)
 	p.UIFont = strings.TrimSpace(p.UIFont)
 	p.MonoFont = strings.TrimSpace(p.MonoFont)
 	tabTitles := make(map[string]string)

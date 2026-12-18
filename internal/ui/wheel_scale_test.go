@@ -97,8 +97,58 @@ func TestMainChatDefaultWheelScale(t *testing.T) {
 	before := st.Y()
 	tt.Wheel(ui.Point{X: 600, Y: 360}, 0, -40, false, 0)
 	tt.Advance(time.Second)
-	want := float32(-40 * chatWheelScale)
+	want := float32(-40 * a.EffectiveChatWheelScale())
 	if got := st.Y() - before; math.Abs(float64(got-want)) > 2 {
 		t.Fatalf("main chat wheel: got %v want %v", got, want)
+	}
+}
+
+func TestMainChatWheelScaleFollowsPreference(t *testing.T) {
+	a, tt := newHeadlessApp(false, "en")
+	defer a.Close()
+	a.PrefsPath = t.TempDir() + "/preferences.json"
+	th := a.activeThread()
+	th.Messages = nil
+	for i := 0; i < 30; i++ {
+		th.Messages = append(th.Messages, &Message{ID: fmt.Sprint(i), IsUser: true, Text: fmt.Sprintf("Message %d", i)})
+	}
+	a.SetChatWheelScale(0.5)
+	a.markChat()
+	tt.Frame()
+	tt.Frame()
+	st := a.activeTab().chatScroll()
+	if st.MaxY() < 200 || st.Y() < 100 {
+		t.Fatalf("expected scrollable chat at bottom: y=%v max=%v", st.Y(), st.MaxY())
+	}
+	before := st.Y()
+	tt.Wheel(ui.Point{X: 600, Y: 360}, 0, -40, false, 0)
+	tt.Advance(time.Second)
+	if got := st.Y() - before; math.Abs(float64(got+20)) > 2 {
+		t.Fatalf("main chat wheel at 0.5×: got %v want -20", got)
+	}
+}
+
+func TestChatWheelScaleSettingsControl(t *testing.T) {
+	app, tester := newHeadlessApp(false, "en")
+	defer app.Close()
+	app.PrefsPath = t.TempDir() + "/preferences.json"
+	if got := app.EffectiveChatWheelScale(); got != 2 {
+		t.Fatalf("default chat wheel scale = %v, want 2", got)
+	}
+	app.OpenSettings()
+	app.SettingsSection = settingsSecAppearance
+	app.SettingsSearch = ""
+	app.markSettings()
+	tester.Frame()
+	if err := tester.Click("3×"); err != nil {
+		t.Fatalf("select chat wheel scale: %v", err)
+	}
+	if app.ChatWheelScale != 3 {
+		t.Fatalf("chat wheel scale = %v, want 3", app.ChatWheelScale)
+	}
+	app.ensureSignals()
+	app.syncScalarSignalsScope(true)
+	if got := app.sig.chatWheelSeg.Peek(); got != 4 {
+		t.Fatalf("chat wheel segment = %d, want 4", got)
 	}
 }

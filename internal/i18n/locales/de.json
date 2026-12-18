@@ -845,6 +845,8 @@
   "settings.appearance.subtitle": "Visuelle Darstellung von Cove auf diesem Gerät.",
   "settings.appearance.smoothScrolling": "Sanftes Scrollen",
   "settings.appearance.smoothScrollingDesc": "Animiert Mausradscrollen, Folgen und Sprünge. Ausgeschaltet erfolgen sie sofort; die Systemeinstellung für reduzierte Bewegung hat Vorrang.",
+  "settings.appearance.chatWheelScale": "Mausradtempo im Chat",
+  "settings.appearance.chatWheelScaleDesc": "Legt die Scrollweite eines Mausradschritts in der Hauptunterhaltung fest. Trackpad-Scrolling bleibt unverändert.",
   "settings.appearance.theme": "Design",
   "settings.appearance.themeDesc": "Systemdesign übernehmen oder fest auswählen.",
   "settings.appearance.themeLight": "Hell",

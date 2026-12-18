@@ -845,6 +845,8 @@
   "settings.appearance.subtitle": "Apparence de Cove sur cet appareil.",
   "settings.appearance.smoothScrolling": "Défilement fluide",
   "settings.appearance.smoothScrollingDesc": "Anime le défilement à la molette, le suivi et les sauts. Désactivés, ils sont immédiats ; la réduction des animations du système reste prioritaire.",
+  "settings.appearance.chatWheelScale": "Vitesse de molette du chat",
+  "settings.appearance.chatWheelScaleDesc": "Règle la distance parcourue par un cran de molette dans la conversation principale. Le défilement au trackpad n’est pas modifié.",
   "settings.appearance.theme": "Thème",
   "settings.appearance.themeDesc": "Suivre le thème du système ou en choisir un.",
   "settings.appearance.themeLight": "Clair",

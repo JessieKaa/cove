@@ -891,6 +891,7 @@ func (a *App) renderSettingsRemote(pal components.Palette, q string) bool {
 
 func (a *App) renderSettingsAppearance(pal components.Palette, q string) bool {
 	smoothTitle, smoothDesc := a.t("settings.appearance.smoothScrolling"), a.t("settings.appearance.smoothScrollingDesc")
+	wheelTitle, wheelDesc := a.t("settings.appearance.chatWheelScale"), a.t("settings.appearance.chatWheelScaleDesc")
 	themeTitle, themeDesc := a.t("settings.appearance.theme"), a.t("settings.appearance.themeDesc")
 	densTitle, densDesc := a.t("settings.appearance.density"), a.t("settings.appearance.densityDesc")
 	diffTitle, diffDesc := a.t("settings.appearance.diffLayout"), a.t("settings.appearance.diffLayoutDesc")
@@ -899,13 +900,14 @@ func (a *App) renderSettingsAppearance(pal components.Palette, q string) bool {
 	monoFontTitle, monoFontDesc := a.t("settings.appearance.monoFont"), a.t("settings.appearance.monoFontDesc")
 
 	showSmooth := matchesQuery(q, smoothTitle, smoothDesc, "scroll", "smooth", "平滑", "滚动", "动效")
+	showWheel := matchesQuery(q, wheelTitle, wheelDesc, "wheel", "scroll", "speed", "chat", "滚轮", "滚动", "速度", "对话")
 	showTheme := matchesQuery(q, themeTitle, themeDesc, "light", "dark", "system")
 	showDens := matchesQuery(q, densTitle, densDesc, "compact", "comfortable")
 	showDiff := matchesQuery(q, diffTitle, diffDesc, "unified", "split", "diff")
 	showSize := matchesQuery(q, sizeTitle, sizeDesc, "font", "size", "zoom", "scale", "typography", "字号", "字体", "大小")
 	showUIFont := matchesQuery(q, uiFontTitle, uiFontDesc, a.UIFont, "font", "family", "typeface", "interface", "sans", "字体")
 	showMonoFont := matchesQuery(q, monoFontTitle, monoFontDesc, a.MonoFont, "font", "code", "mono", "monospace", "terminal", "代码", "等宽", "字体")
-	if !showSmooth && !showTheme && !showDens && !showDiff && !showSize && !showUIFont && !showMonoFont {
+	if !showSmooth && !showWheel && !showTheme && !showDens && !showDiff && !showSize && !showUIFont && !showMonoFont {
 		return false
 	}
 
@@ -969,6 +971,28 @@ func (a *App) renderSettingsAppearance(pal components.Palette, q string) bool {
 					}
 				})
 				components.Segmented(pal, a.sig.diffLayout, false, a.t("diff.unified"), a.t("diff.split"))
+			})
+		}
+
+		if showWheel {
+			components.SettingRow(pal, wheelTitle, wheelDesc, func() {
+				ui.Watch(a.sig.chatWheelSeg.Get, func(idx, _ int) {
+					if idx < 0 || idx >= len(chatWheelPresets) {
+						return
+					}
+					next := chatWheelPresets[idx]
+					if a.ChatWheelScale != next {
+						a.ChatWheelScale = next
+						a.applyChatWheelScale()
+						a.savePreferences()
+						a.markChat()
+					}
+				})
+				labels := make([]string, len(chatWheelPresets))
+				for i, scale := range chatWheelPresets {
+					labels[i] = fmt.Sprintf("%g×", scale)
+				}
+				components.Segmented(pal, a.sig.chatWheelSeg, false, labels...)
 			})
 		}
 

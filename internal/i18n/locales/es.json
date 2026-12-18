@@ -845,6 +845,8 @@
   "settings.appearance.subtitle": "Aspecto visual de Cove en este dispositivo.",
   "settings.appearance.smoothScrolling": "Desplazamiento suave",
   "settings.appearance.smoothScrollingDesc": "Anima el desplazamiento con la rueda, el seguimiento y los saltos. Al desactivarlo son inmediatos; prevalece la opción del sistema para reducir el movimiento.",
+  "settings.appearance.chatWheelScale": "Velocidad de rueda del chat",
+  "settings.appearance.chatWheelScaleDesc": "Escala la distancia que desplaza una muesca de la rueda del ratón en la conversación principal. El desplazamiento táctil no cambia.",
   "settings.appearance.theme": "Tema",
   "settings.appearance.themeDesc": "Sigue la apariencia del sistema o elige una fija.",
   "settings.appearance.themeLight": "Claro",

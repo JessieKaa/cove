@@ -19,9 +19,6 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
-// chatWheelScale keeps the main conversation's discrete wheel step adjustable.
-const chatWheelScale = 2.0
-
 func (a *App) renderChatPane(pal components.Palette, pane *ChatPane, topLeft, topRight bool) {
 	if pane.activeTabKey == nil {
 		pane.activeTabKey = ui.NewSignal(a.tabKey(pane))
@@ -157,7 +154,7 @@ func (a *App) renderChatPane(pal components.Palette, pane *ChatPane, topLeft, to
 								// Pin each virtual row to the list viewport width so narrow split/diff
 								// panes measure row heights at the actual arrange width without overlap.
 							}).RowStyle(style.Width(style.Fill)).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(18, 22, 32, 22), style.Gap(20)).EstimatedRowHeight(120)
-							list.WheelScale(chatWheelScale).FollowEnd().FollowAnimation(ui.Smooth).Key("scroll-" + tab.ID).TrackScroll(st)
+							list.WheelScale(a.EffectiveChatWheelScale()).FollowEnd().FollowAnimation(ui.Smooth).Key("scroll-" + tab.ID).TrackScroll(st)
 							pane.chatList = list
 							ui.OnCleanup(func() {
 								if pane.chatList == list {
