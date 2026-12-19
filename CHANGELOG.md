@@ -4,6 +4,41 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.45.0-fork (2026-12-19)
+
+Changes since `v0.45.0`.
+
+- feat(release): build amd64 .deb package for Linux desktop releases
+- fix(ui): reveal failed tool rows in test and stop clipping the last mode picker option
+- feat(bots): support message queuing and steering for local and remote bots (#307)
+- fix(agent): match Windows environment keys case-insensitively
+- ci: gate macOS jobs behind explicit opt-in
+- ci: drop macOS jobs from the fork workflows
+- test(ui): keep slash-separated preview display paths
+- test: canonicalize temp paths and platform expectations for CI
+- fix(git,updater): support Windows and macOS path semantics
+- test(agent,remote): fix Windows PATHEXT expectation and attach race
+- style(mygo): gofmt vendored third_party sources
+- fix(agent): resolve caller CLIs on Windows background runs
+- feat(release): support -fork tags and unsigned Windows fork releases
+- feat(ui): default sidebar new-session modal to main directory
+- feat(remote): rate limit pairing attempts per source IP
+- feat(ui): add chat wheel speed setting
+- tune(ui): set chat wheel scale to 2.0
+- feat(ui): scale chat message list wheel scrolling
+- fix(smooth): stabilize follow-end glide and smooth scroll switch
+- feat(mygo): smooth virtual list scrolling with runtime toggle
+- feat: add smooth scrolling preference
+- feat(ui): animate programmatic transcript scrolling
+- feat(ui): add session import filters and smooth scrolling design
+- fix(dev): stop attached Cove service before restart
+- feat(dev): add procstats build and restart script
+- feat(procstats): add headless serve probe switch
+- feat(security): complete v1 hardening implementation
+- Add setup inspection primitives and remote image open action
+- Harden updater archive staging and replacement paths
+- Add initial history and log data protections
+
 ## mobile-v0.8.0 (2026-12-19)
 
 ### iOS
