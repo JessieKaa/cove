@@ -659,7 +659,7 @@ func (a *App) renderModePickerPopover(pal components.Palette, tab *ChatTab, winB
 				Style(s.Padding(0, 4), s.FontSize(11), s.TextColor(pal.TextMuted), s.SingleLine(true))
 		}
 
-		ui.ScrollView().Key("mode-picker-scroll").Style(s.MaxHeight(320), s.Width(s.Fill)).Children(func() {
+		ui.ScrollView().Key("mode-picker-scroll").Style(s.MaxHeight(380), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
 				for _, ch := range choices {
 					opt := ch

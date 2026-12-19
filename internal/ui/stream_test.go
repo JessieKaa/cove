@@ -1670,6 +1670,10 @@ func TestClickingToolFileRowOpensRightDiffPanel(t *testing.T) {
 	msg.Tools.Items = append(msg.Tools.Items, failItem)
 	a.Sync()
 	tester.Frame()
+	// The appended row lands below the fold of the long tool list; reveal it first.
+	scroll := a.activeTab().chatScroll()
+	scroll.ScrollTo(0, scroll.MaxY())
+	tester.Frame()
 	if err := tester.Click("编辑 readonly.go"); err != nil {
 		t.Fatalf("click failed edit row: %v", err)
 	}
@@ -1691,7 +1695,7 @@ func TestClickingToolFileRowOpensRightDiffPanel(t *testing.T) {
 	a.Sync()
 	tester.Frame()
 	// The expanded tool details above can push the new row below the viewport.
-	scroll := a.activeTab().chatScroll()
+	scroll = a.activeTab().chatScroll()
 	scroll.ScrollTo(0, scroll.MaxY())
 	tester.Frame()
 	if err := tester.Click("创建 snapshot.go"); err != nil {
