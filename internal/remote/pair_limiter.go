@@ -175,8 +175,8 @@ found:
 func (s *AuthStore) checkPairAttempt(source string) error { return s.pairLimiter.allow(source) }
 
 // exchangePairingCodeFromSource records the result of an already admitted attempt.
-func (s *AuthStore) exchangePairingCodeFromSource(source, code, name, clientID string) (PairedDevice, string, error) {
-	dev, token, err := s.ExchangePairingCodeForClient(code, name, clientID)
+func (s *AuthStore) exchangePairingCodeFromSource(source, code, name, clientID, kind string) (PairedDevice, string, error) {
+	dev, token, err := s.ExchangePairingCodeWithKind(code, name, clientID, kind)
 	s.pairLimiter.result(source, err)
 	return dev, token, err
 }

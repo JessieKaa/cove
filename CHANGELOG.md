@@ -4,6 +4,51 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## mobile-v0.8.0 (2026-12-19)
+
+### iOS
+
+Changes since `mobile-v0.7.0`.
+
+- feat(files): support chat file preview and download across all platforms (#305)
+- feat(remote,desktop): complete remote terminals, scoped auth, workspace tools, and cross-host tabs (#304)
+- feat(bots): render bot output stream as an interleaved chat-style timeline (#302)
+- feat(bots): support multiple custom MCP connectors per bot (#300)
+- perf(remote,mobile): add thumbnail delivery, image dimensions, disk cache, and multipart uploads (#289)
+- fix(bots): preserve interleaved worklog order and add bottom collapse control (#288)
+- fix(bots): apply tool update metadata so OpenCode worklog shows commands (#287)
+- fix(bots): show context reset divider and configurable memory distillation (#284)
+- fix(ui): list remote host available agents when creating a remote bot (#283)
+
+### Android
+
+Changes since `mobile-v0.7.0`.
+
+- feat(files): support chat file preview and download across all platforms (#305)
+- feat(remote,desktop): complete remote terminals, scoped auth, workspace tools, and cross-host tabs (#304)
+- feat(bots): render bot output stream as an interleaved chat-style timeline (#302)
+- feat(bots): support multiple custom MCP connectors per bot (#300)
+- perf(remote,mobile): add thumbnail delivery, image dimensions, disk cache, and multipart uploads (#289)
+- fix(bots): preserve interleaved worklog order and add bottom collapse control (#288)
+- fix(bots): apply tool update metadata so OpenCode worklog shows commands (#287)
+- fix(bots): show context reset divider and configurable memory distillation (#284)
+- fix(ui): list remote host available agents when creating a remote bot (#283)
+
+## v0.45.0 (2026-12-19)
+
+Changes since `v0.44.0`.
+
+- feat(files): support chat file preview and download across all platforms (#305)
+- feat(remote,desktop): complete remote terminals, scoped auth, workspace tools, and cross-host tabs (#304)
+
+## v0.44.0 (2026-12-18)
+
+Changes since `v0.43.0`.
+
+- fix(bots): resolve MCP OAuth off the UI thread and circuit-break invalid refresh tokens (#303)
+- fix(quota): support ZCode OS keychain, OAuth, team/start plans, and provider rules (#301)
+- feat(bots): render bot output stream as an interleaved chat-style timeline (#302)
+
 ## v0.43.3-fork (2026-12-19)
 
 Changes since `v0.43.2-fork`.

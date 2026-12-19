@@ -613,7 +613,18 @@ func (e *Engine) CreateThread(ctx context.Context, in CreateThreadInput) (Thread
 	if targetRepo != nil {
 		repoID = targetRepo.ID
 		repoName = targetRepo.Name
-		if workspaceMode == "worktree" {
+		if workspaceMode == "existing" && strings.TrimSpace(in.WorktreePath) != "" {
+			wtPath := expandHomeDir(strings.TrimSpace(in.WorktreePath))
+			info, err := git.InspectRepo(ctx, wtPath)
+			if err != nil {
+				return Thread{}, fmt.Errorf("inspect existing worktree: %w", err)
+			}
+			worktreePath = info.Root
+			if info.CurrentBranch != "" {
+				branch = info.CurrentBranch
+			}
+			workspaceMode = "worktree"
+		} else if workspaceMode == "worktree" {
 			slug := shortSlug(title)
 			if slug == "" {
 				slug = randomHex(3)
@@ -760,6 +771,8 @@ func (e *Engine) sendMessage(ctx context.Context, threadID string, in SendMessag
 	for _, attachment := range attachments {
 		if attachment.IsImage {
 			userMsg.ImageFiles = append(userMsg.ImageFiles, attachment.Path)
+		} else if attachment.Path != "" {
+			userMsg.AttachmentFiles = append(userMsg.AttachmentFiles, attachment.Path)
 		}
 	}
 	// Keep only staged paths in the queue so accepted uploads survive the request.
@@ -965,7 +978,8 @@ func (e *Engine) CancelThread(threadID string) error {
 	return nil
 }
 
-// UpdateThread updates a thread's active model and thinking effort.
+// UpdateThread updates thread metadata, model/effort, permission mode, pin state,
+// custom title, or shared unread state.
 func (e *Engine) UpdateThread(ctx context.Context, threadID string, in UpdateThreadInput) (Thread, error) {
 	e.mu.Lock()
 	th := e.findThreadLocked(threadID)
@@ -973,25 +987,40 @@ func (e *Engine) UpdateThread(ctx context.Context, threadID string, in UpdateThr
 		e.mu.Unlock()
 		return Thread{}, ErrThreadNotFound
 	}
+	metaOnly := false
 	if in.Unread != nil {
 		th.Unread = *in.Unread
-		e.persistLocked()
-		updated := cloneThread(th, false)
-		e.mu.Unlock()
-		e.bus.Publish("thread.updated", map[string]string{"thread_id": threadID})
-		return updated, nil
+		metaOnly = true
 	}
-	if th.ModelID != strings.TrimSpace(in.ModelID) {
-		th.serviceTier = ""
+	if in.Pinned != nil {
+		th.Pinned = *in.Pinned
+		metaOnly = true
 	}
-	th.ModelID = strings.TrimSpace(in.ModelID)
-	if lbl := strings.TrimSpace(in.ModelLabel); lbl != "" {
-		th.Model = lbl
-	} else if th.ModelID != "" {
-		th.Model = th.ModelID
+	if in.CustomTitle != nil {
+		th.customTitle = strings.TrimSpace(*in.CustomTitle)
+		th.CustomTitle = th.customTitle
+		metaOnly = true
 	}
-	th.Effort = strings.TrimSpace(in.Effort)
-	th.UpdatedAt = time.Now().UTC()
+	if in.PermissionMode != nil {
+		provider := NormalizeProvider(th.Provider)
+		th.PermissionMode = agent.NormalizePermissionMode(provider, ParsePermissionMode(*in.PermissionMode))
+		metaOnly = true
+	}
+	if !metaOnly || in.ModelID != "" || in.ModelLabel != "" || in.Effort != "" {
+		if th.ModelID != strings.TrimSpace(in.ModelID) {
+			th.serviceTier = ""
+		}
+		th.ModelID = strings.TrimSpace(in.ModelID)
+		if lbl := strings.TrimSpace(in.ModelLabel); lbl != "" {
+			th.Model = lbl
+		} else if th.ModelID != "" {
+			th.Model = th.ModelID
+		}
+		th.Effort = strings.TrimSpace(in.Effort)
+	}
+	if !metaOnly || in.CustomTitle != nil || in.PermissionMode != nil {
+		th.UpdatedAt = time.Now().UTC()
+	}
 	e.persistLocked()
 	updated := cloneThread(th, true)
 	e.mu.Unlock()
@@ -1473,6 +1502,12 @@ func (e *Engine) applyAgentEvent(threadID, assistantID string, ev agent.Event) {
 				pubPayload = map[string]string{"thread_id": threadID}
 			}
 		}
+	case agent.EventCommands:
+		if len(ev.Commands) > 0 {
+			th.AvailableCommands = slices.Clone(ev.Commands)
+			pubKind = "thread.updated"
+			pubPayload = map[string]string{"thread_id": threadID}
+		}
 	case agent.EventSessionInfo:
 		if title := ev.TitleForSession(th.SessionID); title != "" && title != th.Title {
 			th.Title = title
@@ -1758,6 +1793,8 @@ func (e *Engine) hydrateFromPreferences(p config.Preferences) {
 			for _, file := range q.Attachments {
 				if file.IsImage {
 					msg.ImageFiles = append(msg.ImageFiles, file.Path)
+				} else if file.Path != "" {
+					msg.AttachmentFiles = append(msg.AttachmentFiles, file.Path)
 				}
 			}
 			queue = append(queue, queuedMessage{message: msg, input: SendMessageInput{Text: q.Text, QuotedFiles: q.QuotedFiles, PermissionMode: q.PermissionMode, AttachedSummary: q.AttachedSummary}, attachments: q.Attachments})
@@ -1769,6 +1806,8 @@ func (e *Engine) hydrateFromPreferences(p config.Preferences) {
 			RepoID:         st.RepoID,
 			RepoName:       repoName,
 			Title:          st.Title,
+			CustomTitle:    st.CustomTitle,
+			Pinned:         st.Pinned,
 			customTitle:    st.CustomTitle,
 			Snippet:        snippet,
 			Branch:         branchName,
@@ -1853,6 +1892,7 @@ func (e *Engine) persistLocked() {
 		item.RepoID = t.RepoID
 		item.Title = t.Title
 		item.CustomTitle = t.customTitle
+		item.Pinned = t.Pinned
 		item.Branch = t.Branch
 		item.BaseBranch = t.BaseBranch
 		item.WorktreePath = t.WorktreePath
@@ -1972,9 +2012,13 @@ func cloneThread(t *Thread, includeFull bool) Thread {
 	cp := *t
 	if t.customTitle != "" {
 		cp.Title = t.customTitle
+		cp.CustomTitle = t.customTitle
 	}
 	cp.queue = nil
+	cp.CanManageQueue = true
 	cp.Permissions = slices.Clone(t.Permissions)
+	cp.AvailableCommands = slices.Clone(t.AvailableCommands)
+	cp.ReviewNotes = slices.Clone(t.reviewNotes)
 	// An empty array lets clients clear cached queues and distinguish older hosts.
 	cp.QueuedMessages = make([]Message, 0, len(t.queue))
 	for _, queued := range t.queue {

@@ -33,9 +33,15 @@ func auditBotApproval(tool, command string, allow bool) {
 	log.Printf("bot approval: tool=%q command_sha256=%x allow=%t (configured permission mode)", tool, digest, allow)
 }
 
+type botRunEntry struct {
+	id     uint64
+	cancel context.CancelFunc
+}
+
 type botActiveRuns struct {
 	mu        sync.Mutex
-	cancels   map[string]context.CancelFunc
+	nextID    uint64
+	cancels   map[string]botRunEntry
 	approvals map[string]func(bool)
 }
 
@@ -60,23 +66,30 @@ func (r *botActiveRuns) resolveApproval(key string, allow bool) bool {
 	return false
 }
 
-func (r *botActiveRuns) set(key string, cancel context.CancelFunc) {
+func (r *botActiveRuns) set(key string, cancel context.CancelFunc) uint64 {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.cancels == nil {
-		r.cancels = make(map[string]context.CancelFunc)
+		r.cancels = make(map[string]botRunEntry)
 	}
-	if prev := r.cancels[key]; prev != nil {
-		prev()
+	if prev, ok := r.cancels[key]; ok && prev.cancel != nil {
+		prev.cancel()
 	}
-	r.cancels[key] = cancel
+	r.nextID++
+	id := r.nextID
+	r.cancels[key] = botRunEntry{id: id, cancel: cancel}
+	return id
 }
 
-func (r *botActiveRuns) clear(key string, ctx context.Context) bool {
+func (r *botActiveRuns) clear(key string, id uint64, ctx context.Context) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	// A cancelled run may already have been replaced under the same key.
+	// A cancelled or steered run may already have been replaced under the same key.
 	if ctx.Err() != nil {
+		return false
+	}
+	cur, ok := r.cancels[key]
+	if !ok || cur.id != id {
 		return false
 	}
 	delete(r.cancels, key)
@@ -85,11 +98,11 @@ func (r *botActiveRuns) clear(key string, ctx context.Context) bool {
 
 func (r *botActiveRuns) cancel(key string) bool {
 	r.mu.Lock()
-	fn := r.cancels[key]
+	entry, ok := r.cancels[key]
 	delete(r.cancels, key)
 	r.mu.Unlock()
-	if fn != nil {
-		fn()
+	if ok && entry.cancel != nil {
+		entry.cancel()
 		return true
 	}
 	return false
@@ -108,9 +121,11 @@ func (r *botActiveRuns) cancelMatching(substr string) {
 	}
 	r.mu.Lock()
 	var toCancel []context.CancelFunc
-	for k, fn := range r.cancels {
+	for k, entry := range r.cancels {
 		if strings.Contains(k, substr) {
-			toCancel = append(toCancel, fn)
+			if entry.cancel != nil {
+				toCancel = append(toCancel, entry.cancel)
+			}
 			delete(r.cancels, k)
 		}
 	}
@@ -250,13 +265,15 @@ Use these commands whenever the owner asks to create/manage schedules, event tri
 func (a *App) runBotStream(
 	runKey, msgID, permMode string,
 	req agent.RunRequest,
+	prepare func(ctx context.Context, req *agent.RunRequest),
 	onSession func(string),
 	followUp func(sessionID, answer string),
 	onUpdate func(mutate func(*bots.BotMessage), persist bool),
+	onDrain func(),
 ) {
 	ctx, cancel := context.WithCancel(context.Background())
 	st := a.ensureBotsState()
-	st.runs.set(runKey, cancel)
+	runID := st.runs.set(runKey, cancel)
 	questions := &botQuestions{}
 	a.markBots()
 
@@ -276,8 +293,8 @@ func (a *App) runBotStream(
 			a.postOnUI(func() {
 				defer cancel()
 				defer a.markBots()
-				// Release this slot and dispatch its queued answer in one UI callback.
-				if !st.runs.clear(runKey, ctx) || !ok {
+				// Release this slot and dispatch its queued answer or next queued prompt in one UI callback.
+				if !st.runs.clear(runKey, runID, ctx) || !ok {
 					delete(st.questions, msgID)
 					return
 				}
@@ -297,10 +314,31 @@ func (a *App) runBotStream(
 					questions.send(strings.Join(questions.queued, "\n\n"))
 					questions.queued = nil
 				}
+				// Only auto-drain user-queued follow-ups when no follow-up turn was already started above.
+				if onDrain != nil && !st.runs.isRunning(runKey) {
+					onDrain()
+				}
 			})
 		}()
 		var handleRef *agent.RunHandle
 		startedAt := time.Now()
+		// Resolve Keychain secrets, OAuth refreshes, ControlEnv, and workdir off the
+		// UI thread so slow MCP auth never stalls typing or submitting messages.
+		if prepare != nil {
+			prepare(ctx, &req)
+			if ctx.Err() != nil {
+				stoppedTxt := a.t("bots.runStopped")
+				elapsedMS := time.Since(startedAt).Milliseconds()
+				onUpdate(func(m *bots.BotMessage) {
+					m.Streaming = false
+					m.DurationMS = elapsedMS
+					if strings.TrimSpace(m.Text) == "" {
+						m.Text = stoppedTxt
+					}
+				}, true)
+				return
+			}
+		}
 		handleReady := make(chan struct{})
 
 		handle, startErr := a.Runner.Start(ctx, req, func(ev agent.Event) {
@@ -638,7 +676,6 @@ func (a *App) startBotChatTurnWithAttachments(b *bots.Bot, chatID, userText stri
 	}
 
 	workDir := mgr.Store().BotDir(b.Slug)
-	_ = os.MkdirAll(workDir, 0o700)
 	prov := parseBotProvider(b.Provider)
 	model := strings.TrimSpace(b.Model)
 	if model == "" && a.DefaultModels != nil {
@@ -657,8 +694,6 @@ func (a *App) startBotChatTurnWithAttachments(b *bots.Bot, chatID, userText stri
 		ServiceTier:  strings.TrimSpace(b.ServiceTier),
 		Mode:         bots.ParsePermissionMode(prov, b.PermissionMode),
 		ThreadID:     "bot::" + b.ID + "::" + chatID,
-		MCPServers:   mgr.ResolveMCPServers(b.ID),
-		Environment:  mgr.ControlEnv(b.ID, chatID, nil),
 	}
 	if a.HookServer != nil {
 		if url, token := a.issueHookEndpoint(req.ThreadID, "bot:"+req.ThreadID, 2*time.Hour); url != "" {
@@ -672,6 +707,11 @@ func (a *App) startBotChatTurnWithAttachments(b *bots.Bot, chatID, userText stri
 	a.runBotStream(
 		runKey, msgID, b.PermissionMode,
 		req,
+		func(ctx context.Context, r *agent.RunRequest) {
+			_ = os.MkdirAll(r.WorktreePath, 0o700)
+			r.MCPServers = mgr.ResolveMCPServersContext(ctx, botID)
+			r.Environment = mgr.ControlEnv(botID, chatID, nil)
+		},
 		func(sid string) { _ = mgr.SetChatSessionID(botID, chatID, sid) },
 		func(sid, answer string) {
 			current := mgr.BotByID(botID)
@@ -688,6 +728,7 @@ func (a *App) startBotChatTurnWithAttachments(b *bots.Bot, chatID, userText stri
 		func(mutate func(*bots.BotMessage), persist bool) {
 			_ = mgr.UpdateChatMessage(botID, chatID, msgID, mutate, persist)
 		},
+		func() { a.drainBotChatQueue(botID, chatID) },
 	)
 }
 
@@ -734,7 +775,6 @@ func (a *App) startBotWorkerTurn(b *bots.Bot, workerID, userText string) {
 	if workDir == "" {
 		workDir = mgr.Store().BotDir(b.Slug)
 	}
-	_ = os.MkdirAll(workDir, 0o700)
 	prov := parseBotProvider(b.Provider)
 	model := strings.TrimSpace(b.Model)
 	if model == "" && a.DefaultModels != nil {
@@ -750,8 +790,6 @@ func (a *App) startBotWorkerTurn(b *bots.Bot, workerID, userText string) {
 		ServiceTier:  strings.TrimSpace(b.ServiceTier),
 		Mode:         bots.ParsePermissionMode(prov, b.PermissionMode),
 		ThreadID:     "bot-wk::" + b.ID + "::" + workerID,
-		MCPServers:   mgr.ResolveMCPServers(b.ID),
-		Environment:  mgr.ControlEnv(b.ID, wk.ChatID, nil),
 	}
 	if a.HookServer != nil {
 		if url, token := a.issueHookEndpoint(req.ThreadID, "bot:"+req.ThreadID, 2*time.Hour); url != "" {
@@ -761,10 +799,16 @@ func (a *App) startBotWorkerTurn(b *bots.Bot, workerID, userText string) {
 
 	runKey := a.botRunKey(botViewWorker, workerID)
 	botID := b.ID
+	wkChatID := wk.ChatID
 	msgID := assistantMsg.ID
 	a.runBotStream(
 		runKey, msgID, b.PermissionMode,
 		req,
+		func(ctx context.Context, r *agent.RunRequest) {
+			_ = os.MkdirAll(r.WorktreePath, 0o700)
+			r.MCPServers = mgr.ResolveMCPServersContext(ctx, botID)
+			r.Environment = mgr.ControlEnv(botID, wkChatID, nil)
+		},
 		func(sid string) { _ = mgr.SetWorkerSessionID(botID, workerID, sid) },
 		func(sid, answer string) {
 			current := mgr.BotByID(botID)
@@ -781,6 +825,7 @@ func (a *App) startBotWorkerTurn(b *bots.Bot, workerID, userText string) {
 		func(mutate func(*bots.BotMessage), persist bool) {
 			_ = mgr.UpdateWorkerMessage(botID, workerID, msgID, mutate, persist)
 		},
+		func() { a.drainBotWorkerQueue(botID, workerID) },
 	)
 }
 
@@ -817,7 +862,6 @@ func (a *App) startBotGroupReply(mgr *bots.Manager, groupID string, b *bots.Bot,
 		return
 	}
 	workDir := mgr.Store().BotDir(b.Slug)
-	_ = os.MkdirAll(workDir, 0o700)
 	prov := parseBotProvider(b.Provider)
 	model := strings.TrimSpace(b.Model)
 	if model == "" && a.DefaultModels != nil {
@@ -833,8 +877,6 @@ func (a *App) startBotGroupReply(mgr *bots.Manager, groupID string, b *bots.Bot,
 		ServiceTier:  strings.TrimSpace(b.ServiceTier),
 		Mode:         bots.ParsePermissionMode(prov, b.PermissionMode),
 		ThreadID:     "bot-grp::" + groupID + "::" + b.ID,
-		MCPServers:   mgr.ResolveMCPServers(b.ID),
-		Environment:  mgr.ControlEnv(b.ID, "", nil),
 	}
 	if a.HookServer != nil {
 		if url, token := a.issueHookEndpoint(req.ThreadID, "bot:"+req.ThreadID, 2*time.Hour); url != "" {
@@ -847,6 +889,11 @@ func (a *App) startBotGroupReply(mgr *bots.Manager, groupID string, b *bots.Bot,
 	a.runBotStream(
 		runKey, msgID, b.PermissionMode,
 		req,
+		func(ctx context.Context, r *agent.RunRequest) {
+			_ = os.MkdirAll(r.WorktreePath, 0o700)
+			r.MCPServers = mgr.ResolveMCPServersContext(ctx, botID)
+			r.Environment = mgr.ControlEnv(botID, "", nil)
+		},
 		nil,
 		func(sid, answer string) {
 			current, group := mgr.BotByID(botID), mgr.GroupByID(groupID)
@@ -861,6 +908,7 @@ func (a *App) startBotGroupReply(mgr *bots.Manager, groupID string, b *bots.Bot,
 		func(mutate func(*bots.BotMessage), persist bool) {
 			_ = mgr.UpdateGroupMessage(groupID, msgID, mutate, persist)
 		},
+		func() { a.drainBotGroupQueue(groupID) },
 	)
 }
 
@@ -890,7 +938,7 @@ func (a *App) newDesktopBotExecutor() bots.AgentExecutor {
 			ServiceTier:  strings.TrimSpace(b.ServiceTier),
 			Mode:         bots.ParsePermissionMode(prov, b.PermissionMode),
 			ThreadID:     "bot::" + b.ID + "::auto",
-			MCPServers:   mgr.ResolveMCPServers(b.ID),
+			MCPServers:   mgr.ResolveMCPServersContext(ctx, b.ID),
 			Environment:  mgr.ControlEnv(b.ID, homeChatID, nil),
 		}
 		if a.HookServer != nil {

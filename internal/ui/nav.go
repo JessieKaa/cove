@@ -242,7 +242,7 @@ func (a *App) renderNavRail(p components.Palette) {
 		} {
 			itemPage := item.page
 			label := a.t(item.label)
-			supportedOnRemote := itemPage == "" || itemPage == "bots"
+			supportedOnRemote := true
 			ui.Box().Key("nav-slot-"+itemPage).Style(s.Width(34), s.Height(34)).Children(func() {
 				btn := components.IconButton(p, label, item.icon, false).Key("nav-"+itemPage).Style(
 					navRailButtonStyle,
@@ -250,15 +250,7 @@ func (a *App) renderNavRail(p components.Palette) {
 						curPage := a.sig.activePage.Get()
 						isActive := false
 						if !a.sig.showSettings.Get() {
-							if remote {
-								if itemPage == "bots" {
-									isActive = curPage == "bots"
-								} else if itemPage == "" {
-									isActive = curPage != "bots"
-								}
-							} else {
-								isActive = curPage == itemPage
-							}
+							isActive = curPage == itemPage
 						}
 						if isActive {
 							// Keep active fill steady on hover instead of dimming back to SurfaceHover.
@@ -300,7 +292,7 @@ func (a *App) renderNavRail(p components.Palette) {
 						)
 					})
 				}
-				if !remote && itemPage == "inbox" {
+				if itemPage == "inbox" {
 					// Compute inboxDotTone once in a Memo so showing the dot and
 					// coloring it do not scan all threads and messages twice.
 					dotTone := ui.NewMemo(a.inboxDotTone)
@@ -321,9 +313,8 @@ func (a *App) renderNavRail(p components.Palette) {
 			})
 		}
 		ui.Box().DragWindow().Style(s.Grow(1), s.Width(s.Fill))
-		if remote {
-			usage := components.IconButton(p, a.t("quota.shortcut"), icons.gauge, false).Key("agent-usage").Style(navRailButtonStyle).Disabled(true)
-			railTips.Attach(usage, a.t("hosts.unsupported"), navRailTooltipPlacement)
+		if rw := a.remoteWorkspace(); rw != nil {
+			rw.renderRemoteQuotaButton(p, railTips)
 		} else {
 			a.renderQuotaPopover(p, railTips)
 		}
