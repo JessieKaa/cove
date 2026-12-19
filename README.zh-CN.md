@@ -118,8 +118,10 @@ Grok Build 和 OpenCode（2.4.6 及以上，需提供目标元数据）也能实
 | **macOS** | Apple Silicon (`arm64`) | `-macos-arm64.dmg` 或 `-macos-arm64.zip` |
 | **macOS** | Intel (`amd64`) | `-macos-amd64.dmg` 或 `-macos-amd64.zip` |
 | **Windows** | `amd64` | `-windows-amd64-setup.exe`、`-windows-amd64.msi` 或便携版 `-windows-amd64.zip` |
-| **Linux** | `amd64` | `-linux-amd64.tar.gz` |
+| **Linux** | `amd64` | `-linux-amd64.deb` 或 `-linux-amd64.tar.gz` |
 | **Linux** | `arm64` | `-linux-arm64.tar.gz` |
+
+用 `.deb` 安装的机器（`sudo apt install ./Cove-<tag>-linux-amd64.deb`）升级时重新下载新的 `.deb` 安装；应用内更新器只替换 `tar.gz` 版二进制，不管理 dpkg 包。
 
 ### 移动端（Cove Mobile）
 

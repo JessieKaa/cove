@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Cove
+Comment=Workspace for AI coding agents
+Exec=cove
+Icon=cove
+Terminal=false
+Categories=Development;
+StartupNotify=true
+StartupWMClass=cove

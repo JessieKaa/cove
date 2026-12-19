@@ -103,6 +103,26 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+      - name: Build amd64 .deb package
+        if: matrix.arch == 'amd64'
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./scripts/package-linux-deb.sh build "${TAG}" amd64 stage dist
+          dpkg-deb --info "dist/Cove-${TAG}-linux-amd64.deb"
+          dpkg-deb --contents "dist/Cove-${TAG}-linux-amd64.deb"
+          ls -lh dist/*.deb
+
+      - name: Upload amd64 .deb package
+        if: matrix.arch == 'amd64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cove-linux-amd64-deb
+          path: dist/*.deb
+          if-no-files-found: error
+
   build-windows:
     name: Package Windows (${{ matrix.arch }})
     needs: verify
@@ -274,6 +294,7 @@ jobs:
           set -euo pipefail
           ./scripts/verify-release-assets.sh release-assets \
             "Cove-${TAG}-linux-amd64.tar.gz" "Cove-${TAG}-linux-arm64.tar.gz" \
+            "Cove-${TAG}-linux-amd64.deb" \
             "Cove-${TAG}-windows-amd64.zip" "Cove-${TAG}-windows-amd64-setup.exe" "Cove-${TAG}-windows-amd64.msi" \
             "cove-serve-${TAG}-linux-amd64.tar.gz" "cove-serve-${TAG}-linux-arm64.tar.gz" \
             "cove-serve-${TAG}-windows-amd64.zip" "cove-serve-${TAG}-windows-arm64.zip"

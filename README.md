@@ -118,8 +118,10 @@ Open **Assets** on the latest release and choose the file for your system. The r
 | **macOS** | Apple Silicon (`arm64`) | `-macos-arm64.dmg` or `-macos-arm64.zip` |
 | **macOS** | Intel (`amd64`) | `-macos-amd64.dmg` or `-macos-amd64.zip` |
 | **Windows** | `amd64` | `-windows-amd64-setup.exe`, `-windows-amd64.msi`, or portable `-windows-amd64.zip` |
-| **Linux** | `amd64` | `-linux-amd64.tar.gz` |
+| **Linux** | `amd64` | `-linux-amd64.deb` or `-linux-amd64.tar.gz` |
 | **Linux** | `arm64` | `-linux-arm64.tar.gz` |
+
+Install the `.deb` with `sudo apt install ./Cove-<tag>-linux-amd64.deb` and upgrade by installing the next `.deb`; the in-app updater replaces the `tar.gz` binary and leaves dpkg untouched.
 
 ### Mobile Companion
 

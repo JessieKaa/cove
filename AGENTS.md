@@ -116,7 +116,7 @@ Cove uses **Semantic Versioning 2.0.0** (`vMAJOR.MINOR.PATCH`) with Git tags as 
 - `scripts/package-windows.ps1` normalizes Windows installer versions to numeric `X.Y.Z` (MSI) / `X.Y.Z.0` (PE `VERSIONINFO` & Inno Setup), generates a multi-resolution `.ico` from `assets/icon.png` via `scripts/windows/makeico.go`, optionally embeds PE resources via `go-winres`, and builds the portable `.zip`, Inno Setup `-setup.exe`, and WiX v5 `.msi` installers targeting per-user `%LocalAppData%\Programs\Cove`.
 - **Do not rename release artifacts** without updating `.github/workflows/release.yml`, `scripts/package-macos.sh`, `scripts/package-windows.ps1`, and `internal/updater.ExpectedAssetName`:
   - macOS: `Cove-<tag>-macos-<arm64|amd64>.zip` (in-app updater target, stapled when notarized) and `Cove-<tag>-macos-<arm64|amd64>.dmg` (manual installer)
-  - Linux: `Cove-<tag>-linux-<amd64|arm64>.tar.gz`
+  - Linux: `Cove-<tag>-linux-<amd64|arm64>.tar.gz` and `Cove-<tag>-linux-amd64.deb` (manual install; the in-app updater keeps replacing the `tar.gz` binary and does not manage dpkg)
   - Windows: `Cove-<tag>-windows-amd64.zip` (portable archive & in-app updater target), `Cove-<tag>-windows-amd64-setup.exe` (Inno Setup installer), and `Cove-<tag>-windows-amd64.msi` (WiX v5 MSI installer)
   - Headless daemon (`cmd/cove-serve`, zero GUI dependencies): `cove-serve-<tag>-<linux|macos>-<amd64|arm64>.tar.gz` and `cove-serve-<tag>-windows-<amd64|arm64>.zip` (preferred by `scripts/install-serve.sh` and `scripts/install-serve.ps1`, with automatic fallback to desktop archives on older releases)
   - Android: `Cove-<tag>-android.apk` (Kotlin Jetpack Compose companion app built by `scripts/package-android.sh`, scanned by Android's in-app `CoveAppUpdater`)
