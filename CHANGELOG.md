@@ -4,6 +4,13 @@ All notable changes to Cove are documented in this file.
 
 Each release across all tracks (`v*.*.*`, `ios-v*.*.*`, `android-v*.*.*`, and `mobile-v*.*.*`) prepends its entry here in a dedicated `chore(release): <tag>` commit before tagging.
 
+## v0.45.0 (2026-12-19)
+
+Changes since `v0.44.0`.
+
+- feat(files): support chat file preview and download across all platforms (#305)
+- feat(remote,desktop): complete remote terminals, scoped auth, workspace tools, and cross-host tabs (#304)
+
 ## v0.44.0 (2026-12-18)
 
 Changes since `v0.43.0`.
